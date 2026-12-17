@@ -1,0 +1,80 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+  <Package
+    Name="Ziptide"
+    Manufacturer="BlueBlock"
+    Version="$(var.ProductVersion)"
+    UpgradeCode="6B2D9E41-5A8C-4F13-9E72-1C4A8D30B5F4"
+    Scope="perMachine"
+    Language="1033">
+
+    <SummaryInformation
+      Description="Ziptide $(var.ProductVersion) ($(sys.BUILDARCH)) - Zero-telemetry open-source archive utility"
+      Manufacturer="BlueBlock" />
+
+    <MajorUpgrade
+      Schedule="afterInstallInitialize"
+      DowngradeErrorMessage="A newer version of [ProductName] is already installed." />
+
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <Launch
+      Condition="VersionNT &gt;= 603"
+      Message="[ProductName] requires Windows 10 version 2004 (Build 19041), Windows 11, or Windows Server 2022 or later." />
+
+    <Icon Id="Ziptide.exe" SourceFile="$(var.IconPath)" />
+    <Property Id="ARPPRODUCTICON" Value="Ziptide.exe" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/BlueBlock/Ziptide" />
+    <Property Id="ARPCOMMENTS" Value="Independently maintained, zero-telemetry fork of NanaZip and 7-Zip." />
+
+    <ui:WixUI Id="WixUI_Minimal" />
+    <WixVariable Id="WixUILicenseRtf" Value="License.rtf" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="Ziptide" />
+    </StandardDirectory>
+
+    <StandardDirectory Id="ProgramMenuFolder" />
+
+    <ComponentGroup Id="ZiptideComponents" Directory="INSTALLFOLDER">
+      <Component Id="ZiptideFileManager" Guid="*">
+        <File Id="ZiptideExe" Name="Ziptide.exe" Source="$(var.ClassicExePath)" KeyPath="yes">
+          <Shortcut
+            Id="ZiptideStartMenuShortcut"
+            Directory="ProgramMenuFolder"
+            Name="Ziptide"
+            Description="Ziptide File Archiver"
+            WorkingDirectory="INSTALLFOLDER"
+            Icon="Ziptide.exe"
+            Advertise="yes" />
+        </File>
+      </Component>
+      <File Id="ZiptideCExe" Name="ZiptideC.exe" Source="$(var.BinariesDir)\NanaZip.Universal.Console.exe" />
+      <File Id="ZiptideGExe" Name="ZiptideG.exe" Source="$(var.BinariesDir)\NanaZip.Universal.Windows.exe" />
+      <File Source="$(var.BinariesDir)\K7Base.dll" />
+      <File Source="$(var.BinariesDir)\K7User.dll" />
+      <File Source="$(var.BinariesDir)\NanaZip.Codecs.dll" />
+      <File Source="$(var.BinariesDir)\NanaZip.ZS.Codecs.dll" />
+      <File Source="$(var.BinariesDir)\NanaZip.Core.dll" />
+      <File Source="$(var.BinariesDir)\NanaZip.Modern.dll" />
+      <File Source="$(var.BinariesDir)\NanaZip.Core.Console.sfx" />
+      <File Source="$(var.BinariesDir)\NanaZip.Core.Windows.sfx" />
+      <File Source="$(var.BinariesDir)\Mile.Xaml.Styles.SunValley.xbf" />
+      <File Source="$(var.BinariesDir)\resources.pri" />
+      <Component Id="SystemPathEntry" Guid="4F1C8A27-9D3E-4B61-82A5-7E90C3D41B88">
+        <Environment
+          Id="ZiptidePath"
+          Name="PATH"
+          Value="[INSTALLFOLDER]"
+          Permanent="no"
+          Part="last"
+          Action="set"
+          System="yes" />
+      </Component>
+    </ComponentGroup>
+
+    <Feature Id="MainFeature" Title="Ziptide" Level="1">
+      <ComponentGroupRef Id="ZiptideComponents" />
+    </Feature>
+  </Package>
+</Wix>

@@ -1,0 +1,17 @@
+# AGENTS.md
+
+Architecture map for `Ziptide` (`BlueBlock/Ziptide`).
+
+## Overview
+Independently maintained, zero-telemetry, source-audited fork of `M2Team/NanaZip` and `7-Zip` designed for Windows and Active Directory enterprise environments.
+
+## Key Ziptide Customizations (Relative to `upstream/main`)
+- **Zero Store / Zero Network:** `NanaZip.Modern/MainWindowToolBarPage.*` and `NanaZip.UI.Modern/NanaZip.UI.cpp` have all Microsoft Store (`StoreContext`) and Sponsor Edition logic removed.
+- **Enterprise GPO Namespace:** `K7Base/K7BasePolicies.cpp` reads policies from `HKLM\Software\Policies\BlueBlock\Ziptide`, paired with `Documents/PolicyDefinitions/Ziptide.admx` and `en-US/Ziptide.adml`.
+- **Distinct OS/MSIX Identity & Branding:** `NanaZipPackage/Package.appxmanifest`, `NanaZip.UI.Modern/NanaZip.ShellExtension.cpp`, `NanaZip.Build.Tasks/RefreshProjectResources.cs`, `NanaZip.Modern/AboutPage.*`, `FM.cpp`, `HashGUI.cpp`, and `Console/Main.cpp` use `Ziptide` branding, `BlueBlock.Ziptide` / `BlueBlock.ZiptidePreview` package identities, and fresh Shell Extension COM CLSIDs (`9F4D7B21-...` / `4C8E1A53-...`).
+- **Original Artwork:** All icons in `Assets/` are original MIT-licensed Ziptide icons generated from `Assets/ZiptideSources/` via `scripts/Generate-ZiptideAssets.ps1`. Upstream CC BY-ND artwork (`Assets/OriginalAssets*`) has been removed.
+- **Build-From-Source Tasks:** Checked-in `NanaZip.Project/NanaZip.Build.Tasks.dll` is removed and `.gitignore`d; CI compiles `NanaZip.Build.Tasks/NanaZip.Build.Tasks.csproj` from source before running `BuildAllTargets.proj`.
+- **Enterprise MSI Packaging:** `ZiptideInstaller/` (WiX v5.0.2) produces per-machine `x64` and `arm64` `.msi` installers for direct offline / AD GPO deployment, alongside `scripts/Sign-ZiptideMsix.ps1` for internal AD CS MSIX signing.
+
+## Upstream Syncing Strategy
+- Internal C++ filenames and inherited 7-Zip directory paths are intentionally preserved so security patches and CVE fixes from `upstream` (`M2Team/NanaZip`) can be audited and cherry-picked cleanly with minimal merge conflicts.

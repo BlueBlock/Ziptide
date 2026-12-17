@@ -1,0 +1,16 @@
+<Project Sdk="WixToolset.Sdk/5.0.2">
+  <PropertyGroup>
+    <InstallerPlatform Condition="'$(InstallerPlatform)' == ''">x64</InstallerPlatform>
+    <ProductVersion Condition="'$(ProductVersion)' == ''">1.0.350</ProductVersion>
+    <BinariesDir Condition="'$(BinariesDir)' == ''">$(MSBuildThisFileDirectory)..\Output\Binaries\Root\Binaries\$(InstallerPlatform)</BinariesDir>
+    <ClassicExePath Condition="'$(ClassicExePath)' == ''">$(MSBuildThisFileDirectory)..\Output\Binaries\Release\$(InstallerPlatform)\NanaZip.exe</ClassicExePath>
+    <IconPath Condition="'$(IconPath)' == ''">$(MSBuildThisFileDirectory)..\Assets\Ziptide.ico</IconPath>
+    <OutputName>Ziptide-$(ProductVersion)-$(InstallerPlatform)</OutputName>
+    <IntermediateOutputPath>obj\$(Configuration)\$(InstallerPlatform)\</IntermediateOutputPath>
+    <DefineConstants>$(DefineConstants);ProductVersion=$(ProductVersion);BinariesDir=$(BinariesDir);ClassicExePath=$(ClassicExePath);IconPath=$(IconPath)</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="WixToolset.UI.wixext" Version="5.0.2" />
+  </ItemGroup>
+</Project>

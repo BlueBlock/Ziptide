@@ -1,18 +1,17 @@
-﻿# NanaZip License
+﻿# Ziptide License
 
-For giving the maximum respect for the upstream projects and following the 
-philosophy about open-source software from Kenji Mouri (MouriNaruto), the one
-of the M2-Team founders. 
+Ziptide is an independently maintained fork of [NanaZip](https://github.com/M2Team/NanaZip)
+(M2-Team and Contributors) and [7-Zip](https://7-zip.org/) (Igor Pavlov).
 
-The source code of NanaZip (not including the source code from third-party 
-libraries, 7-Zip or other 7-Zip derivatives) is distributed under the MIT 
-License.
+Ziptide modifications, packaging scripts, and original Ziptide icons (located in
+the `Assets` folder) are copyright (c) 2026 BlueBlock and distributed under the
+MIT License.
 
-The NanaZip project logo and file association icon (located in the `Assets`
-folder) was designed by Shomnipotence and authorized for use by the NanaZip
-project. It is distributed under the CC BY-ND 4.0 License.
+The inherited NanaZip source code (not including the source code from third-party
+libraries, 7-Zip, or other 7-Zip derivatives) is copyright (c) M2-Team and
+Contributors and distributed under the MIT License.
 
-The source code from 7-Zip or other 7-Zip derivatives (these contents are only 
+The source code from 7-Zip or other 7-Zip derivatives (these contents are only
 in the `NanaZip.Core\SevenZip`, `NanaZip.Core\Extensions\ZSCodecs`,
 `NanaZip.Universal\SevenZip`, `NanaZip.UI.Classic\SevenZip`,
 `NanaZip.ZS.Codecs\SevenZip` and `NanaZip.UI.Modern\SevenZip` folders) is

@@ -1,27 +1,7 @@
-﻿# NanaZip - Privacy Policy
+﻿# Ziptide - Privacy Policy
 
-## Information collected
+Ziptide collects **zero** telemetry, analytics, usage metrics, crash reports, or licensing data.
 
-NanaZip does not collect any information. However it does provide you access to 
-files and folders on your file system. Additionally, the Windows Store and 
-Windows App Host collect data on usage, for example, who bought/used the app 
-and crash reports. If you open any files or links in the app that go to other
-websites you will need to look at their privacy policy.
-
-## Sponsored edition
-
-Due to the Microsoft Store Licensing API implementation, you will find NanaZip
-will try to access the Internet beginning with NanaZip 3.0 because NanaZip
-needs to use that to check the Sponsor Edition addon licensing status.
-
-For optimizing the user experience, NanaZip will only check the Sponsor 
-Edition addon licensing status at the first time your launch NanaZip File
-Manager. You can click the sponsor button if you want to refresh the status
-after you have purchased or redeemed the Sponsor Edition addon.
- 
-## Use of information
-
-No other data is collected or shared online. We reserve the right to 
-make changes to this policy. Any changes to this policy will be updated. 
- 
-## Last updated: May 28, 2024
+- All Microsoft Store Licensing API (`StoreContext`) and Sponsor Edition network calls present in upstream NanaZip have been removed.
+- Ziptide performs no background network requests and no automatic update checks.
+- The only external navigation occurs if you explicitly click the **GitHub** button inside the **About Ziptide** dialog, which opens your default browser to `https://github.com/BlueBlock/Ziptide`.

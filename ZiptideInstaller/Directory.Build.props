@@ -1,0 +1,3 @@
+<Project>
+  <!-- Isolate WiX MSI project from root Mile.Project.Configurations Directory.Build.props -->
+</Project>

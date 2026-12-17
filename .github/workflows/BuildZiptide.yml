@@ -1,0 +1,212 @@
+name: Build Ziptide
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+    paths-ignore:
+      - 'Documents/**'
+      - '**/*.md'
+  pull_request:
+    branches: [ main ]
+    paths-ignore:
+      - 'Documents/**'
+      - '**/*.md'
+  workflow_dispatch:
+    inputs:
+      build_preview:
+        description: 'Build Preview channel instead of Stable'
+        required: false
+        type: boolean
+        default: false
+      publish_release:
+        description: 'Publish a GitHub Release with all built artifacts'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: 1
+      POWERSHELL_TELEMETRY_OPTOUT: 1
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          submodules: 'recursive'
+
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v3
+
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Build NanaZip.Build.Tasks From Source
+        shell: pwsh
+        run: |
+          dotnet build NanaZip.Build.Tasks/NanaZip.Build.Tasks.csproj -c Release
+          if (-not (Test-Path 'NanaZip.Project/NanaZip.Build.Tasks.dll')) {
+            throw "Expected source-built NanaZip.Project/NanaZip.Build.Tasks.dll not found."
+          }
+
+      - name: Clear Local NuGet Cache
+        run: dotnet nuget locals all --clear
+
+      - name: Build All Ziptide Targets (x64 & ARM64, Release)
+        shell: pwsh
+        run: |
+          $isPreview = if ('${{ inputs.build_preview }}' -eq 'true') { 'true' } else { 'false' }
+          MSBuild -binaryLogger:Output\BuildAllTargets.binlog -m BuildAllTargets.proj `
+            /p:NanaZipBuildPreviewRelease=$isPreview `
+            /p:Configuration=Release
+
+      - name: Build Ziptide WiX v5 MSI Installers (x64 & ARM64)
+        shell: pwsh
+        run: |
+          $verProps = [xml](Get-Content 'NanaZip.Project\NanaZip.Project.Version.props')
+          $major = $verProps.Project.PropertyGroup.NanaZipMajorVersion
+          $minor = $verProps.Project.PropertyGroup.NanaZipMinorVersion
+          $buildDate = [datetime]::Parse($verProps.Project.PropertyGroup.NanaZipBuildNumberDate)
+          $days = [int]($buildDate - [datetime]::Parse('2026-01-01')).TotalDays
+          $msiVersion = "$major.$minor.$days"
+          Write-Host "Building Ziptide MSI version $msiVersion..."
+
+          New-Item -ItemType Directory -Path 'Output\MSI' -Force | Out-Null
+
+          foreach ($arch in @('x64', 'arm64')) {
+            $classicExe = (Resolve-Path "Output\Binaries\Release\$arch\NanaZip.exe").Path
+            $binDir = (Resolve-Path "Output\Binaries\Root\Binaries\$arch").Path
+            $outDir = (Join-Path (Resolve-Path 'Output\MSI').Path $arch) + '\'
+
+            dotnet build ZiptideInstaller\ZiptideInstaller.wixproj `
+              -c Release `
+              "-p:InstallerPlatform=$arch" `
+              "-p:ProductVersion=$msiVersion" `
+              "-p:BinariesDir=$binDir" `
+              "-p:ClassicExePath=$classicExe" `
+              "-p:OutputPath=$outDir"
+
+            if ($LASTEXITCODE -ne 0) {
+              throw "WiX MSI build failed for $arch"
+            }
+
+            Copy-Item -Path (Join-Path $outDir '*.msi') -Destination 'Output\MSI\' -Force
+          }
+
+      - name: Scan Outputs with Windows Defender
+        shell: pwsh
+        run: |
+          $mp = Join-Path $env:ProgramFiles 'Windows Defender\MpCmdRun.exe'
+          if (Test-Path $mp) {
+            & $mp -Scan -ScanType 3 -File (Resolve-Path 'Output\MSI').Path -DisableRemediation
+            if ($LASTEXITCODE -ne 0) { throw "Defender scan failed ($LASTEXITCODE)" }
+          }
+
+      - name: Generate SHA-256 Checksums
+        shell: pwsh
+        run: |
+          $releaseFiles = @()
+          $releaseFiles += Get-ChildItem -Path 'Output\MSI' -Filter '*.msi'
+          $releaseFiles += Get-ChildItem -Path 'Output' -Filter 'Ziptide*_Binaries.zip'
+          $releaseFiles += Get-ChildItem -Path 'Output\Binaries\AppPackages' -Recurse -Filter '*.msixbundle' -ErrorAction SilentlyContinue
+
+          $lines = foreach ($f in ($releaseFiles | Sort-Object Name)) {
+            $h = (Get-FileHash -Path $f.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$h  $($f.Name)"
+          }
+          $lines | Set-Content -Path 'Output\SHA256SUMS.txt' -Encoding ASCII
+          Get-Content 'Output\SHA256SUMS.txt'
+
+      - name: Upload MSI Installers
+        uses: actions/upload-artifact@v4
+        with:
+          name: Ziptide_MSI_Installers
+          path: |
+            Output/MSI/*.msi
+            Output/SHA256SUMS.txt
+
+      - name: Upload MSIX Bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: Ziptide_MSIX_ApplicationPackages
+          path: Output/Binaries/AppPackages
+
+      - name: Upload Portable Binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: Ziptide_Portable_Binaries
+          path: Output/Binaries/Root/Binaries
+
+      - name: Upload Policy Definitions (ADMX/ADML)
+        uses: actions/upload-artifact@v4
+        with:
+          name: Ziptide_GPO_PolicyDefinitions
+          path: Documents/PolicyDefinitions
+
+      - name: Upload Build Binary Log
+        uses: actions/upload-artifact@v4
+        if: "!cancelled()"
+        with:
+          name: Ziptide_BuildBinaryLog
+          path: Output/BuildAllTargets.binlog
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.publish_release == true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: pwsh
+        run: |
+          $tag = if ($env:GITHUB_REF -like 'refs/tags/*') { $env:GITHUB_REF -replace '^refs/tags/', '' } else { "v1.0.$([int]((Get-Date).ToUniversalTime() - [datetime]'2026-01-01').TotalDays)" }
+          $assets = @()
+          $assets += (Get-ChildItem -Path 'Output\MSI' -Filter '*.msi' | ForEach-Object { $_.FullName })
+          $assets += (Get-ChildItem -Path 'Output' -Filter 'Ziptide*_Binaries.zip' | ForEach-Object { $_.FullName })
+          $assets += (Get-ChildItem -Path 'Output\Binaries\AppPackages' -Recurse -Filter '*.msixbundle' -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
+          $assets += (Resolve-Path 'Output\SHA256SUMS.txt').Path
+
+          $sums = Get-Content 'Output\SHA256SUMS.txt' -Raw
+          $notes = @"
+          ## Ziptide $tag
+
+          Independently maintained, zero-telemetry, build-from-source archive utility for Windows and Active Directory environments (forked from NanaZip / 7-Zip).
+
+          - **MSI Installers (`x64` & `arm64`):** Per-machine Windows Installer packages ready for double-click offline install or Active Directory GPO Software Installation (zero certificate required).
+          - **MSIX Bundle:** Modern Windows 11 Explorer context menu package (unsigned; sign with your internal AD CS code-signing certificate using `scripts/Sign-ZiptideMsix.ps1`).
+          - **Portable Binaries:** Self-contained `x64` and `arm64` archive.
+          - **GPO Templates:** See `Documents/PolicyDefinitions/Ziptide.admx` (`HKLM\Software\Policies\BlueBlock\Ziptide`).
+
+          ### SHA-256 Checksums
+          ``````text
+          $sums
+          ``````
+          "@
+          $notes | Set-Content -Path 'Output\release-notes.md' -Encoding UTF8
+
+          gh release create $tag @assets --repo $env:GITHUB_REPOSITORY --title "Ziptide $tag" --notes-file 'Output\release-notes.md'
+
+  test-x64:
+    runs-on: windows-latest
+    needs: [ build ]
+    steps:
+      - name: Checkout K7 Test Suite
+        uses: actions/checkout@v6
+        with:
+          repository: M2Team/K7Tests
+
+      - name: Download Portable Binaries
+        uses: actions/download-artifact@v4
+        with:
+          name: Ziptide_Portable_Binaries
+          path: Binaries
+
+      - name: Run Pester Archive & Codec Verification Suite
+        shell: pwsh
+        run: |
+          Install-Module -Name Pester -Scope CurrentUser -MinimumVersion 5.0.0 -Force
+          .\run.ps1 -Program .\Binaries\x64\NanaZip.Universal.Console.exe -Verbosity Detailed
