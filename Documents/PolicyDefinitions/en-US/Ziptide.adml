@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<policyDefinitionResources
+    xmlns="http://www.microsoft.com/GroupPolicy/PolicyDefinitions"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.microsoft.com/GroupPolicy/PolicyDefinitions ../PolicyDefinitionFiles.xsd"
+    revision="1.0"
+    schemaVersion="1.0">
+    <displayName>Ziptide</displayName>
+    <description>Ziptide Enterprise Policy Definitions</description>
+
+    <resources>
+        <stringTable>
+            <string id="Ziptide">Ziptide</string>
+            <string id="Ziptide10">Ziptide 1.0</string>
+            <string id="SUPPORTED_Ziptide10">At least Ziptide 1.0</string>
+
+            <string id="ZiptidePolicies">Ziptide</string>
+            <string id="HandlerCodecRestrictions">Handler and Codec Restrictions</string>
+
+            <string id="AllowDynamicCodeGeneration">Allow dynamic code generation for all Ziptide components</string>
+            <string id="AllowDynamicCodeGenerationExplain">Ziptide disables dynamic code generation for its components by default in Release builds to reduce the risk of running potentially malicious code at runtime.
+
+If you enable this policy setting, Ziptide allows third-party components to generate dynamic code at runtime.
+
+If you disable or do not configure this policy setting, Ziptide blocks dynamic code generation in its own processes.</string>
+
+            <string id="AllowChildProcessCreation">Allow child process creation for all Ziptide components</string>
+            <string id="AllowChildProcessCreationExplain">Ziptide blocks child process creation by default in its command line components and self-extracting executables to reduce the risk of process abuse by malicious archives.
+
+If you enable this policy setting, Ziptide processes can create child processes at runtime.
+
+If you disable or do not configure this policy setting, Ziptide blocks child process creation from protected processes.</string>
+
+            <string id="AllowedHandlers">Allowed archive handlers</string>
+            <string id="AllowedHandlersExplain">Controls which archive handlers can be loaded by Ziptide (one per line, case-sensitive). Run ZiptideC --version to list available handlers.</string>
+
+            <string id="BlockedHandlers">Blocked archive handlers</string>
+            <string id="BlockedHandlersExplain">Controls which archive handlers are blocked from loading in Ziptide (one per line, case-sensitive). BlockedHandlers takes precedence over AllowedHandlers.</string>
+
+            <string id="AllowedCodecs">Allowed compression codecs</string>
+            <string id="AllowedCodecsExplain">Controls which compression codecs can be loaded by Ziptide (one per line, case-sensitive). Run ZiptideC --version to list available codecs.</string>
+
+            <string id="BlockedCodecs">Blocked compression codecs</string>
+            <string id="BlockedCodecsExplain">Controls which compression codecs are blocked from loading in Ziptide (one per line, case-sensitive). BlockedCodecs takes precedence over AllowedCodecs.</string>
+
+            <string id="WriteZoneIdExtract">Propagate Zone.Id stream</string>
+            <string id="WriteZoneIdExtractExplain">Controls Mark-of-the-Web (MOTW) propagation when extracting files from archives in Ziptide.</string>
+            <string id="WriteZoneIdExtract0">Don't propagate MOTW</string>
+            <string id="WriteZoneIdExtract1">Propagate MOTW to all files</string>
+            <string id="WriteZoneIdExtract2">Propagate MOTW to unsafe files</string>
+        </stringTable>
+
+        <presentationTable>
+            <presentation id="AllowedHandlers">
+                <text>List of allowed archive handlers:</text>
+                <multiTextBox refId="AllowedHandlers" />
+            </presentation>
+            <presentation id="BlockedHandlers">
+                <text>List of blocked archive handlers:</text>
+                <multiTextBox refId="BlockedHandlers" />
+            </presentation>
+            <presentation id="AllowedCodecs">
+                <text>List of allowed compression codecs:</text>
+                <multiTextBox refId="AllowedCodecs" />
+            </presentation>
+            <presentation id="BlockedCodecs">
+                <text>List of blocked compression codecs:</text>
+                <multiTextBox refId="BlockedCodecs" />
+            </presentation>
+            <presentation id="WriteZoneIdExtract">
+                <dropdownList refId="WriteZoneIdExtract" defaultItem="1">Propagate Zone.Id stream:</dropdownList>
+            </presentation>
+        </presentationTable>
+    </resources>
+</policyDefinitionResources>

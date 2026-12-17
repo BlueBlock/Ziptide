@@ -16,7 +16,7 @@
   </PropertyGroup>
   <PropertyGroup>
     <NanaZipBuildNumberDate Condition="'$(NanaZipBuildNumberDate)' == ''">$([System.DateTime]::Today.ToString('yyyy-MM-dd'))</NanaZipBuildNumberDate>
-    <NanaZipProjectCreationDate>2021-08-31</NanaZipProjectCreationDate>
+    <NanaZipProjectCreationDate>2026-01-01</NanaZipProjectCreationDate>
     <MileProjectVersion>$(NanaZipMajorVersion).$(NanaZipMinorVersion).$([System.DateTime]::Parse('$(NanaZipBuildNumberDate)').Subtract($([System.DateTime]::Parse('$(NanaZipProjectCreationDate)'))).TotalDays).0</MileProjectVersion>
     <MileProjectVersionTag Condition="'$(NanaZipBuildPreviewRelease)' == 'false'">, version $(NanaZipDisplayVersion)</MileProjectVersionTag>
     <MileProjectVersionTag Condition="'$(MileProjectVersionTag)' == ''">Preview, version $(NanaZipDisplayVersion)</MileProjectVersionTag>

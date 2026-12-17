@@ -130,10 +130,10 @@ DECLARE_AND_SET_CLIENT_VERSION_VAR
 //  PROG_POSTFIX_2
 //  " " MY_VERSION_CPU
 //  " : " MY_COPYRIGHT_DATE "\n";
-static const char * const kCopyrightString = "\nNanaZip"
+static const char * const kCopyrightString = "\nZiptide"
   PROG_POSTFIX_2
   " " MILE_PROJECT_VERSION_UTF8_STRING " (" MY_CPU_NAME ")"
-  " : " "(c) M2-Team and Contributors. All rights reserved." "\n";
+  " : " "(c) BlueBlock. Based on NanaZip and 7-Zip." "\n";
 // **************** NanaZip Modification End ****************
 
 static const char * const kHelpString =

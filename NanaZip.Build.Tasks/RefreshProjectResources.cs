@@ -45,11 +45,11 @@ namespace NanaZip.Build.Tasks
 
         static List<string> ReleaseStringList = new List<string>
         {
-            "DisplayName=\"NanaZip\"",
-            "Name=\"40174MouriNaruto.NanaZip\"",
-            "<DisplayName>NanaZip</DisplayName>",
-            "CAE3F1D4-7765-4D98-A060-52CD14D56EAB",
-            "return ::SHStrDupW(L\"NanaZip\", ppszName);",
+            "DisplayName=\"Ziptide\"",
+            "Name=\"BlueBlock.Ziptide\"",
+            "<DisplayName>Ziptide</DisplayName>",
+            "9F4D7B21-8C3A-4E62-A1D5-7B30E9C24A11",
+            "return ::SHStrDupW(L\"Ziptide\", ppszName);",
             "<Content Include=\"..\\Assets\\PackageAssets\\**\\*\">",
             "Assets/NanaZip.ico",
             "Assets/NanaZipSfx.ico",
@@ -57,11 +57,11 @@ namespace NanaZip.Build.Tasks
 
         static List<string> PreviewStringList = new List<string>
         {
-            "DisplayName=\"NanaZip Preview\"",
-            "Name=\"40174MouriNaruto.NanaZipPreview\"",
-            "<DisplayName>NanaZip Preview</DisplayName>",
-            "469D94E9-6AF4-4395-B396-99B1308F8CE5",
-            "return ::SHStrDupW(L\"NanaZip Preview\", ppszName);",
+            "DisplayName=\"Ziptide Preview\"",
+            "Name=\"BlueBlock.ZiptidePreview\"",
+            "<DisplayName>Ziptide Preview</DisplayName>",
+            "4C8E1A53-2F9B-4D74-96E1-5A82C1D73B22",
+            "return ::SHStrDupW(L\"Ziptide Preview\", ppszName);",
             "<Content Include=\"..\\Assets\\PreviewPackageAssets\\**\\*\">",
             "Assets/NanaZipPreview.ico",
             "Assets/NanaZipPreviewSfx.ico",

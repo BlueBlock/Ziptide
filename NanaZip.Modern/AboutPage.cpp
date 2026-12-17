@@ -25,16 +25,11 @@ namespace winrt::NanaZip::Modern::implementation
     {
         AboutPageT::InitializeComponent();
 
-        winrt::hstring WindowTitle = winrt::hstring(
-            ::K7ModernGetLegacyStringResource(2900));
-        if (WindowTitle.empty())
-        {
-            WindowTitle = L"About NanaZip";
-        }
+        winrt::hstring WindowTitle = L"About Ziptide";
         ::SetWindowTextW(this->m_WindowHandle, WindowTitle.c_str());
 
         std::wstring Version = std::wstring(
-            "NanaZip " MILE_PROJECT_VERSION_STRING);
+            L"Ziptide " MILE_PROJECT_VERSION_STRING);
         Version.append(
             L" (" MILE_PROJECT_DOT_VERSION_STRING L")");
 #if defined(_M_AMD64)
@@ -43,12 +38,8 @@ namespace winrt::NanaZip::Modern::implementation
         Version.append(L" (arm64)");
 #endif
 
-        std::wstring Content = std::wstring(
-            ::K7ModernGetLegacyStringResource(2901));
-        if (Content.empty())
-        {
-            Content = L"NanaZip is free software";
-        }
+        std::wstring Content =
+            L"Ziptide is free, open-source, zero-telemetry archive software.";
         if (!this->m_ExtendedMessage.empty())
         {
             Content.append(L"\r\n\r\n");
@@ -64,15 +55,7 @@ namespace winrt::NanaZip::Modern::implementation
         winrt::IInspectable const& sender,
         winrt::RoutedEventArgs const& e)
     {
-        UNREFERENCED_PARAMETER(sender);
-        UNREFERENCED_PARAMETER(e);
-
-        SHELLEXECUTEINFOW ExecInfo = {};
-        ExecInfo.cbSize = sizeof(SHELLEXECUTEINFOW);
-        ExecInfo.lpVerb = L"open";
-        ExecInfo.lpFile = L"https://nanazip.org";
-        ExecInfo.nShow = SW_SHOWNORMAL;
-        ::ShellExecuteExW(&ExecInfo);
+        this->GitHubButtonClick(sender, e);
     }
 
     void AboutPage::GitHubButtonClick(
@@ -85,7 +68,7 @@ namespace winrt::NanaZip::Modern::implementation
         SHELLEXECUTEINFOW ExecInfo = {};
         ExecInfo.cbSize = sizeof(SHELLEXECUTEINFOW);
         ExecInfo.lpVerb = L"open";
-        ExecInfo.lpFile = L"https://github.com/M2Team/NanaZip";
+        ExecInfo.lpFile = L"https://github.com/BlueBlock/Ziptide";
         ExecInfo.nShow = SW_SHOWNORMAL;
         ::ShellExecuteExW(&ExecInfo);
     }

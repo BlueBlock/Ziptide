@@ -6,49 +6,34 @@
     revision="1.0"
     schemaVersion="1.0">
     <policyNamespaces>
-        <target prefix="NanaZip" namespace="NanaZip.Policies" />
+        <target prefix="Ziptide" namespace="BlueBlock.Ziptide.Policies" />
     </policyNamespaces>
     <resources minRequiredRevision="1.0" />
 
     <supportedOn>
         <products>
-            <product name="NanaZip" displayName="$(string.NanaZip)">
-                <!-- major (2 digits) + minor (2 digits) + build (5 digits) -->
+            <product name="Ziptide" displayName="$(string.Ziptide)">
                 <majorVersion
-                    name="NanaZip60P1"
-                    displayName="$(string.NanaZip60P1)"
-                    versionIndex="60001461" />
-                <majorVersion
-                    name="NanaZip60P2"
-                    displayName="$(string.NanaZip60P2)"
-                    versionIndex="60001621" />
+                    name="Ziptide10"
+                    displayName="$(string.Ziptide10)"
+                    versionIndex="10000001" />
             </product>
         </products>
         <definitions>
             <definition
-                name="SUPPORTED_NanaZip60P1Only"
-                displayName="$(string.SUPPORTED_NanaZip60P1Only)">
+                name="SUPPORTED_Ziptide10"
+                displayName="$(string.SUPPORTED_Ziptide10)">
                 <and>
-                    <range ref="NanaZip60P1" />
-                </and>
-            </definition>
-            <definition
-                name="SUPPORTED_NanaZip60P2"
-                displayName="$(string.SUPPORTED_NanaZip60P2)">
-                <and>
-                    <range ref="NanaZip" minVersionIndex="60001621" />
+                    <range ref="Ziptide" minVersionIndex="10000001" />
                 </and>
             </definition>
         </definitions>
     </supportedOn>
 
     <categories>
-        <category name="NanaZipPolicies" displayName="$(string.NanaZipPolicies)" />
+        <category name="ZiptidePolicies" displayName="$(string.ZiptidePolicies)" />
         <category name="HandlerCodecRestrictions" displayName="$(string.HandlerCodecRestrictions)">
-            <parentCategory ref="NanaZipPolicies" />
-        </category>
-        <category name="NanaZipPoliciesLegacy" displayName="$(string.NanaZipPoliciesLegacy)">
-            <parentCategory ref="NanaZipPolicies" />
+            <parentCategory ref="ZiptidePolicies" />
         </category>
     </categories>
 
@@ -58,10 +43,10 @@
             class="Machine"
             displayName="$(string.AllowDynamicCodeGeneration)"
             explainText="$(string.AllowDynamicCodeGenerationExplain)"
-            key="SOFTWARE\Policies\M2Team\NanaZip"
+            key="SOFTWARE\Policies\BlueBlock\Ziptide"
             valueName="AllowDynamicCodeGeneration">
-            <parentCategory ref="NanaZipPolicies" />
-            <supportedOn ref="SUPPORTED_NanaZip60P2" />
+            <parentCategory ref="ZiptidePolicies" />
+            <supportedOn ref="SUPPORTED_Ziptide10" />
             <enabledValue>
                 <decimal value="1" />
             </enabledValue>
@@ -74,10 +59,10 @@
             class="Machine"
             displayName="$(string.AllowChildProcessCreation)"
             explainText="$(string.AllowChildProcessCreationExplain)"
-            key="SOFTWARE\Policies\M2Team\NanaZip"
+            key="SOFTWARE\Policies\BlueBlock\Ziptide"
             valueName="AllowChildProcessCreation">
-            <parentCategory ref="NanaZipPolicies" />
-            <supportedOn ref="SUPPORTED_NanaZip60P2" />
+            <parentCategory ref="ZiptidePolicies" />
+            <supportedOn ref="SUPPORTED_Ziptide10" />
             <enabledValue>
                 <decimal value="1" />
             </enabledValue>
@@ -91,9 +76,9 @@
             displayName="$(string.WriteZoneIdExtract)"
             explainText="$(string.WriteZoneIdExtractExplain)"
             presentation="$(presentation.WriteZoneIdExtract)"
-            key="SOFTWARE\Policies\M2Team\NanaZip">
-            <parentCategory ref="NanaZipPolicies" />
-            <supportedOn ref="SUPPORTED_NanaZip60P2" />
+            key="SOFTWARE\Policies\BlueBlock\Ziptide">
+            <parentCategory ref="ZiptidePolicies" />
+            <supportedOn ref="SUPPORTED_Ziptide10" />
             <elements>
                 <enum id="WriteZoneIdExtract" valueName="WriteZoneIdExtract">
                     <item displayName="$(string.WriteZoneIdExtract0)">
@@ -114,17 +99,15 @@
                 </enum>
             </elements>
         </policy>
-
-        <!-- Handler and codec restrictions -->
         <policy
             name="AllowedHandlers"
             class="Machine"
             displayName="$(string.AllowedHandlers)"
             explainText="$(string.AllowedHandlersExplain)"
             presentation="$(presentation.AllowedHandlers)"
-            key="SOFTWARE\Policies\M2Team\NanaZip">
+            key="SOFTWARE\Policies\BlueBlock\Ziptide">
             <parentCategory ref="HandlerCodecRestrictions" />
-            <supportedOn ref="SUPPORTED_NanaZip60P2" />
+            <supportedOn ref="SUPPORTED_Ziptide10" />
             <elements>
                 <multiText id="AllowedHandlers" valueName="AllowedHandlers" />
             </elements>
@@ -135,9 +118,9 @@
             displayName="$(string.BlockedHandlers)"
             explainText="$(string.BlockedHandlersExplain)"
             presentation="$(presentation.BlockedHandlers)"
-            key="SOFTWARE\Policies\M2Team\NanaZip">
+            key="SOFTWARE\Policies\BlueBlock\Ziptide">
             <parentCategory ref="HandlerCodecRestrictions" />
-            <supportedOn ref="SUPPORTED_NanaZip60P2" />
+            <supportedOn ref="SUPPORTED_Ziptide10" />
             <elements>
                 <multiText id="BlockedHandlers" valueName="BlockedHandlers" />
             </elements>
@@ -148,9 +131,9 @@
             displayName="$(string.AllowedCodecs)"
             explainText="$(string.AllowedCodecsExplain)"
             presentation="$(presentation.AllowedCodecs)"
-            key="SOFTWARE\Policies\M2Team\NanaZip">
+            key="SOFTWARE\Policies\BlueBlock\Ziptide">
             <parentCategory ref="HandlerCodecRestrictions" />
-            <supportedOn ref="SUPPORTED_NanaZip60P2" />
+            <supportedOn ref="SUPPORTED_Ziptide10" />
             <elements>
                 <multiText id="AllowedCodecs" valueName="AllowedCodecs" />
             </elements>
@@ -161,59 +144,12 @@
             displayName="$(string.BlockedCodecs)"
             explainText="$(string.BlockedCodecsExplain)"
             presentation="$(presentation.BlockedCodecs)"
-            key="SOFTWARE\Policies\M2Team\NanaZip">
+            key="SOFTWARE\Policies\BlueBlock\Ziptide">
             <parentCategory ref="HandlerCodecRestrictions" />
-            <supportedOn ref="SUPPORTED_NanaZip60P2" />
+            <supportedOn ref="SUPPORTED_Ziptide10" />
             <elements>
                 <multiText id="BlockedCodecs" valueName="BlockedCodecs" />
             </elements>
-        </policy>
-
-        <!-- Legacy policies -->
-        <policy
-            name="WriteZoneIdExtractLegacy"
-            class="Machine"
-            displayName="$(string.WriteZoneIdExtract)"
-            explainText="$(string.WriteZoneIdExtractExplain)"
-            presentation="$(presentation.WriteZoneIdExtract)"
-            key="SOFTWARE\NanaZip\Policies">
-            <parentCategory ref="NanaZipPoliciesLegacy" />
-            <supportedOn ref="SUPPORTED_NanaZip60P1Only" />
-            <elements>
-                <enum id="WriteZoneIdExtract" valueName="WriteZoneIdExtract">
-                    <item displayName="$(string.WriteZoneIdExtract0)">
-                        <value>
-                            <decimal value="0" />
-                        </value>
-                    </item>
-                    <item displayName="$(string.WriteZoneIdExtract1)">
-                        <value>
-                            <decimal value="1" />
-                        </value>
-                    </item>
-                    <item displayName="$(string.WriteZoneIdExtract2)">
-                        <value>
-                            <decimal value="2" />
-                        </value>
-                    </item>
-                </enum>
-            </elements>
-        </policy>
-        <policy
-            name="DisableMitigations"
-            class="Machine"
-            displayName="$(string.DisableMitigations)"
-            explainText="$(string.DisableMitigationsExplain)"
-            key="SOFTWARE\NanaZip\Policies"
-            valueName="DisableMitigations">
-            <parentCategory ref="NanaZipPoliciesLegacy" />
-            <supportedOn ref="SUPPORTED_NanaZip60P1Only" />
-            <enabledValue>
-                <decimal value="1" />
-            </enabledValue>
-            <disabledValue>
-                <decimal value="0" />
-            </disabledValue>
         </policy>
     </policies>
 </policyDefinitions>

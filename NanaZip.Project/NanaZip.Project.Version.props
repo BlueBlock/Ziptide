@@ -10,9 +10,9 @@
 -->
 <Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <PropertyGroup>
-    <NanaZipMajorVersion>7</NanaZipMajorVersion>
+    <NanaZipMajorVersion>1</NanaZipMajorVersion>
     <NanaZipMinorVersion>0</NanaZipMinorVersion>
-    <NanaZipBuildNumberDate>2026-12-16</NanaZipBuildNumberDate>
-    <NanaZipDisplayVersion>2612.1</NanaZipDisplayVersion>
+    <NanaZipBuildNumberDate>2026-12-17</NanaZipBuildNumberDate>
+    <NanaZipDisplayVersion>1.0</NanaZipDisplayVersion>
   </PropertyGroup>
 </Project>

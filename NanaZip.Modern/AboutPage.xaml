@@ -18,11 +18,11 @@
         Margin="0,0,0,12"
         FontSize="24"
         FontWeight="SemiBold"
-        Text="[About NanaZip]" />
-      <TextBlock>
+        Text="About Ziptide" />
+      <TextBlock TextWrapping="Wrap">
         <Run x:Name="Version" />
         <LineBreak />
-        <Run Text="© M2-Team and Contributors. All rights reserved." />
+        <Run Text="© BlueBlock. Independently maintained fork of NanaZip (M2-Team) and 7-Zip (Igor Pavlov)." />
         <LineBreak />
         <LineBreak />
         <Run x:Name="Content" />
@@ -36,22 +36,15 @@
         <ColumnDefinition Width="*" />
         <ColumnDefinition Width="8" />
         <ColumnDefinition Width="*" />
-        <ColumnDefinition Width="8" />
-        <ColumnDefinition Width="*" />
       </Grid.ColumnDefinitions>
       <Button
         Grid.Column="0"
-        HorizontalAlignment="Stretch"
-        Click="NanaZipWebsiteButtonClick"
-        Content="NanaZip.org" />
-      <Button
-        Grid.Column="2"
         HorizontalAlignment="Stretch"
         Click="GitHubButtonClick"
         Content="GitHub" />
       <Button
         x:Uid="/NanaZip.Modern/Common/CancelButton"
-        Grid.Column="4"
+        Grid.Column="2"
         HorizontalAlignment="Stretch"
         Click="CancelButtonClick"
         Content="[Cancel]" />
