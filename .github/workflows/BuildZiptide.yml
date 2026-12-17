@@ -65,6 +65,7 @@ jobs:
           $isPreview = if ('${{ inputs.build_preview }}' -eq 'true') { 'true' } else { 'false' }
           MSBuild -binaryLogger:Output\BuildAllTargets.binlog -m BuildAllTargets.proj `
             /p:NanaZipBuildPreviewRelease=$isPreview `
+            /p:NanaZipBuildReleaseOnly=true `
             /p:Configuration=Release
 
       - name: Build Ziptide WiX v5 MSI Installers (x64 & ARM64)
@@ -125,7 +126,7 @@ jobs:
           Get-Content 'Output\SHA256SUMS.txt'
 
       - name: Upload MSI Installers
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: Ziptide_MSI_Installers
           path: |
@@ -133,25 +134,25 @@ jobs:
             Output/SHA256SUMS.txt
 
       - name: Upload MSIX Bundle
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: Ziptide_MSIX_ApplicationPackages
           path: Output/Binaries/AppPackages
 
       - name: Upload Portable Binaries
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: Ziptide_Portable_Binaries
           path: Output/Binaries/Root/Binaries
 
       - name: Upload Policy Definitions (ADMX/ADML)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: Ziptide_GPO_PolicyDefinitions
           path: Documents/PolicyDefinitions
 
       - name: Upload Build Binary Log
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         if: "!cancelled()"
         with:
           name: Ziptide_BuildBinaryLog
@@ -200,7 +201,7 @@ jobs:
           repository: M2Team/K7Tests
 
       - name: Download Portable Binaries
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: Ziptide_Portable_Binaries
           path: Binaries

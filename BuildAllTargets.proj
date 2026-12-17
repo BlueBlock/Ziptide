@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <Project 
   DefaultTargets="RefreshVersion;Restore;Build;Packaging"
   xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
@@ -44,25 +44,25 @@
     <ExtensionInstallerProjectPath>$(MSBuildThisFileDirectory)NanaZip.ExtensionPackage\NanaZip.ExtensionPackage.Installer.proj</ExtensionInstallerProjectPath>
   </PropertyGroup>
   <ItemGroup>
-    <SolutionProjectReference Include="$(SolutionPath)">
+    <SolutionProjectReference Condition="'$(NanaZipBuildReleaseOnly)' != 'true'" Include="$(SolutionPath)">
       <AdditionalProperties>Configuration=Debug;Platform=x64</AdditionalProperties>   
     </SolutionProjectReference>
     <SolutionProjectReference Include="$(SolutionPath)">
       <AdditionalProperties>Configuration=Release;Platform=x64</AdditionalProperties>   
     </SolutionProjectReference>
-    <SolutionProjectReference Include="$(SolutionPath)">
+    <SolutionProjectReference Condition="'$(NanaZipBuildReleaseOnly)' != 'true'" Include="$(SolutionPath)">
       <AdditionalProperties>Configuration=Debug;Platform=ARM64</AdditionalProperties>   
     </SolutionProjectReference>
     <SolutionProjectReference Include="$(SolutionPath)">
       <AdditionalProperties>Configuration=Release;Platform=ARM64</AdditionalProperties>   
     </SolutionProjectReference>
-    <PackageProjectReference Include="$(PackageProjectPath)">
+    <PackageProjectReference Condition="'$(NanaZipBuildReleaseOnly)' != 'true'" Include="$(PackageProjectPath)">
       <AdditionalProperties>Configuration=Debug;Platform=x64</AdditionalProperties>
     </PackageProjectReference>
     <PackageProjectReference Include="$(PackageProjectPath)">
       <AdditionalProperties>Configuration=Release;Platform=x64</AdditionalProperties>
     </PackageProjectReference>
-    <ExtensionInstallerProjectReference Include="$(ExtensionInstallerProjectPath)">
+    <ExtensionInstallerProjectReference Condition="'$(NanaZipBuildReleaseOnly)' != 'true'" Include="$(ExtensionInstallerProjectPath)">
       <AdditionalProperties>Configuration=Release</AdditionalProperties>
     </ExtensionInstallerProjectReference>
   </ItemGroup>
@@ -88,6 +88,7 @@
       StopOnFirstFailure="True"
       Properties="PreferredToolArchitecture=x64" />
     <MSBuild
+      Condition="'@(ExtensionInstallerProjectReference)' != ''"
       Projects="@(ExtensionInstallerProjectReference)"
       Targets="Build"
       BuildInParallel="True"
