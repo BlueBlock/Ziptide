@@ -413,3 +413,9 @@ FodyWeavers.xsd
 
 # JetBrains Rider
 *.sln.iml
+
+# Ziptide: always build NanaZip.Build.Tasks from source (never check in precompiled DLL)
+NanaZip.Project/NanaZip.Build.Tasks.dll
+ZiptideInstaller/bin/
+ZiptideInstaller/obj/
+artifacts/

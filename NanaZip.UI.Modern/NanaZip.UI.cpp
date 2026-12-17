@@ -125,31 +125,5 @@ namespace
 
 void NanaZip::UI::SpecialCommandHandler()
 {
-    std::wstring ApplicationName;
-    std::map<std::wstring, std::wstring> OptionsAndParameters;
-    std::wstring UnresolvedCommandLine;
-
-    ::SplitCommandLineEx(
-        std::wstring(::GetCommandLineW()),
-        std::vector<std::wstring>{ L"-", L"/", L"--" },
-        std::vector<std::wstring>{ L"=", L":" },
-        ApplicationName,
-        OptionsAndParameters,
-        UnresolvedCommandLine);
-
-    bool AcquireSponsorEdition = false;
-
-    for (auto& Current : OptionsAndParameters)
-    {
-        if (0 == _wcsicmp(Current.first.c_str(), L"AcquireSponsorEdition"))
-        {
-            AcquireSponsorEdition = true;
-        }
-    }
-
-    if (AcquireSponsorEdition)
-    {
-        ::MileXamlThreadInitialize();
-        ::ExitProcess(::K7ModernShowSponsorDialog(nullptr));
-    }
+    // Ziptide: Microsoft Store / Sponsor Edition commands are intentionally disabled.
 }

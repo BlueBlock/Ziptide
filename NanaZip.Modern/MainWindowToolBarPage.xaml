@@ -113,14 +113,6 @@
           Icon="More"
           ToolTipService.ToolTip="[More]" />
       </CommandBar>
-      <Button
-        x:Name="SponsorButton"
-        Grid.Column="2"
-        Margin="0,0,6,0"
-        VerticalAlignment="Center"
-        Background="Transparent"
-        Click="SponsorButtonClick"
-        Content="[Sponsor NanaZip]" />
     </Grid>
   </Grid>
 </Page>
