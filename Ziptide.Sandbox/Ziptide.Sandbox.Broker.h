@@ -32,6 +32,9 @@ typedef struct _ZIPTIDE_SANDBOX_PROBE_INFO
     BOOL BlockSymlinksOnExtract;
     BOOL BlockAlternateDataStreamsOnExtract;
     DWORD LastWin32Error;
+    UINT32 RustParsersMode;        // K7_BASE_RUST_PARSERS_*
+    BOOL RustCodecsLoaded;
+    WCHAR RustFormats[64];
 } ZIPTIDE_SANDBOX_PROBE_INFO;
 
 /**

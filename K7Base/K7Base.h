@@ -254,6 +254,16 @@ typedef enum _K7_BASE_RISK_POLICY_MODE_TYPE
 } K7_BASE_RISK_POLICY_MODE_TYPE;
 
 /**
+ * @brief Memory-safe Rust parser routing mode for supported archive formats (zip, tar, gzip, zstd).
+ */
+typedef enum _K7_BASE_RUST_PARSERS_MODE_TYPE
+{
+    K7_BASE_RUST_PARSERS_DISABLED = 0,
+    K7_BASE_RUST_PARSERS_PREFER = 1,
+    K7_BASE_RUST_PARSERS_STRICT_ONLY = 2,
+} K7_BASE_RUST_PARSERS_MODE_TYPE;
+
+/**
  * @brief Policy list kinds for worker serialization.
  */
 typedef enum _K7_BASE_POLICY_LIST_KIND
@@ -298,6 +308,11 @@ EXTERN_C MO_BOOL MOAPI K7BaseGetBlockAlternateDataStreamsOnExtractPolicy();
  * @brief Retrieves the structural risk analyzer policy mode (default: BlockCritical = 1).
  */
 EXTERN_C MO_UINT32 MOAPI K7BaseGetRiskPolicyModePolicy();
+
+/**
+ * @brief Retrieves the memory-safe Rust parsers routing mode (default: Prefer = 1).
+ */
+EXTERN_C MO_UINT32 MOAPI K7BaseGetRustParsersModePolicy();
 
 /**
  * @brief Serializes an active policy list (newline-separated UTF-8) for forwarding to a sandbox worker.

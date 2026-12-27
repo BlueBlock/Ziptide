@@ -1308,6 +1308,9 @@ int Main2(
         BOOL BlockSymlinksOnExtract;
         BOOL BlockAlternateDataStreamsOnExtract;
         DWORD LastWin32Error;
+        UINT32 RustParsersMode;
+        BOOL RustCodecsLoaded;
+        WCHAR RustFormats[64];
       };
       typedef HRESULT(WINAPI* PFN_Probe)(ZiptideProbeInfo*);
 
@@ -1342,10 +1345,23 @@ int Main2(
           const char* riskName =
               info.RiskPolicyMode == 2 ? "BlockSuspicious" :
               info.RiskPolicyMode == 1 ? "BlockCritical" : "Off";
+          const char* rustName =
+              info.RustParsersMode == 2 ? "StrictOnly" :
+              info.RustParsersMode == 1 ? "Prefer" : "Disabled";
 
           so << endl << "Sandbox:" << endl;
           so << "  Mode:               " << modeName << endl;
           so << "  ActiveTier:         " << tierName << endl;
+          so << "  RustParsers:        " << rustName;
+          if (info.RustCodecsLoaded && info.RustFormats[0] != 0)
+          {
+            so << " (" << info.RustFormats << ")";
+          }
+          else if (info.RustParsersMode != 0)
+          {
+            so << " (not loaded)";
+          }
+          so << endl;
           so << "  RiskPolicy:         " << riskName << endl;
           so << "  MaxWorkerMemoryMB:  " << info.MaxWorkerMemoryMB << endl;
           so << "  MaxExtractionSizeMB:" << " " << info.MaxExtractionSizeMB << endl;

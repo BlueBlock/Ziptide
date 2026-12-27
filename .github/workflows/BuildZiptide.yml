@@ -110,6 +110,34 @@ jobs:
       - name: Clear Local NuGet Cache
         run: dotnet nuget locals all --clear
 
+      - name: Build Pure-Rust Ziptide.RustCodecs (${{ matrix.arch }}, Release)
+        shell: pwsh
+        run: |
+          $arch = '${{ matrix.arch }}'
+          $platform = '${{ matrix.msbuild_platform }}'
+          $rustTarget = if ($arch -eq 'arm64') { 'aarch64-pc-windows-msvc' } else { 'x86_64-pc-windows-msvc' }
+
+          rustup target add $rustTarget
+          if ($LASTEXITCODE -ne 0) { throw "Failed to add Rust target $rustTarget" }
+
+          Push-Location Ziptide.RustCodecs
+          try {
+            if ($arch -eq 'x64') {
+              cargo test --locked
+              if ($LASTEXITCODE -ne 0) { throw "Ziptide.RustCodecs unit tests failed" }
+            }
+            cargo build --release --locked --target $rustTarget
+            if ($LASTEXITCODE -ne 0) { throw "Ziptide.RustCodecs build failed for $rustTarget" }
+          } finally {
+            Pop-Location
+          }
+
+          $dstDir = "Output\Binaries\Release\$platform"
+          New-Item -ItemType Directory -Path $dstDir -Force | Out-Null
+          Copy-Item -LiteralPath "Ziptide.RustCodecs\target\$rustTarget\release\ziptide_rust_codecs.dll" -Destination (Join-Path $dstDir 'Ziptide.RustCodecs.dll') -Force
+          Copy-Item -LiteralPath "Ziptide.RustCodecs\target\$rustTarget\release\ziptide_rust_codecs.pdb" -Destination (Join-Path $dstDir 'Ziptide.RustCodecs.pdb') -Force
+          Write-Host "Built Ziptide.RustCodecs.dll for $platform ($rustTarget)"
+
       - name: Build Ziptide Targets (${{ matrix.arch }}, Release)
         shell: pwsh
         run: |
@@ -149,6 +177,7 @@ jobs:
         shell: pwsh
         run: |
           $arch = '${{ matrix.arch }}'
+          $platform = '${{ matrix.msbuild_platform }}'
           $pkgBinDir = "Output\Binaries\Release\NanaZipPackage\$arch"
           $stageBin = "Output\Stage\Binaries\$arch"
           $stageSym = "Output\Stage\Symbols\$arch"
@@ -169,6 +198,7 @@ jobs:
             'NanaZip.Universal.Windows.exe',
             'Ziptide.Sandbox.Broker.dll',
             'Ziptide.Sandbox.Worker.exe',
+            'Ziptide.RustCodecs.dll',
             'Mile.Xaml.Styles.SunValley.xbf',
             'resources.pri'
           )
@@ -203,6 +233,12 @@ jobs:
             }
             Copy-Item -LiteralPath $src -Destination $stageSym -Force
           }
+
+          $rustPdb = "Output\Binaries\Release\$platform\Ziptide.RustCodecs.pdb"
+          if (-not (Test-Path -LiteralPath $rustPdb)) {
+            throw "Expected symbol file missing: $rustPdb"
+          }
+          Copy-Item -LiteralPath $rustPdb -Destination $stageSym -Force
 
           $msixFiles = @(Get-ChildItem -Path 'Output\Binaries\AppPackages' -Recurse -Filter '*.msix' -ErrorAction SilentlyContinue)
           if ($msixFiles.Count -ne 1) {

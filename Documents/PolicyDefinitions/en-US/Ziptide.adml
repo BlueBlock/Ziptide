@@ -70,6 +70,16 @@ BlockSuspicious (2): Also blocks Windows case-insensitive / trailing-space / tra
             <string id="RiskPolicyMode1">BlockCritical (block traversal, reserved names, BiDi spoofing — Default)</string>
             <string id="RiskPolicyMode2">BlockSuspicious (also block collisions, double-extension lures, polyglot offsets)</string>
 
+            <string id="RustParsersMode">Memory-safe Rust archive parsers mode (zip, tar, gzip, zstd)</string>
+            <string id="RustParsersModeExplain">Controls whether Ziptide routes untrusted read/extract operations for everyday archive formats (zip, tar, gzip, zstd) through pure-Rust memory-safe parsers (Ziptide.RustCodecs.dll) protected by the broker's structural risk analyzer.
+
+Disabled (0): Always use the LPAC-sandboxed 7-Zip C++ parsers.
+Prefer (1, Default): Parse zip, tar, gzip, and zstd in pure Rust; automatically fall back to the LPAC-sandboxed 7-Zip worker for exotic legacy methods (e.g. Deflate64, ZipCrypto/AES-encrypted ZIP) or in-place archive updates.
+StrictOnly (2): Strictly require pure-Rust parsing for zip, tar, gzip, and zstd — fail closed rather than falling back to legacy C++ parsers for unsupported methods.</string>
+            <string id="RustParsersMode0">Disabled (always use LPAC-sandboxed 7-Zip C++ parsers)</string>
+            <string id="RustParsersMode1">Prefer (pure-Rust fast path with LPAC 7-Zip fallback — Default)</string>
+            <string id="RustParsersMode2">StrictOnly (fail-closed pure Rust for zip, tar, gzip, zstd)</string>
+
             <string id="MaxWorkerMemoryMB">Maximum sandbox worker memory (MB)</string>
             <string id="MaxWorkerMemoryMBExplain">Sets a hard Windows Job Object memory cap (in megabytes) on each LPAC sandbox worker process to stop memory-exhaustion archive bombs. Set to 0 (default) for unlimited.</string>
 
@@ -111,6 +121,9 @@ BlockSuspicious (2): Also blocks Windows case-insensitive / trailing-space / tra
             </presentation>
             <presentation id="RiskPolicyMode">
                 <dropdownList refId="RiskPolicyMode" defaultItem="1">Structural risk analyzer mode:</dropdownList>
+            </presentation>
+            <presentation id="RustParsersMode">
+                <dropdownList refId="RustParsersMode" defaultItem="1">Memory-safe Rust parsers mode:</dropdownList>
             </presentation>
             <presentation id="MaxWorkerMemoryMB">
                 <decimalTextBox refId="MaxWorkerMemoryMB" defaultValue="1024" spinStep="256">Maximum worker RAM (MB, 0 = unlimited):</decimalTextBox>

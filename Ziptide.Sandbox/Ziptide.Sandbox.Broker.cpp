@@ -2514,6 +2514,656 @@ namespace
     {
         return m_Owner->SubStreamSeek(m_SubId, Offset, SeekOrigin, NewPosition);
     }
+    constexpr HRESULT kZiptideERustUnsupported = static_cast<HRESULT>(0x80047A01);
+
+    typedef int (WINAPI* PFN_ZiptideRustIsFormatSupported)(LPCWSTR FormatName);
+    typedef UINT32 (WINAPI* PFN_ZiptideRustGetSupportedFormats)(LPWSTR Buffer, UINT32 BufferChars);
+    typedef HRESULT (WINAPI* PFN_ZiptideRustCreateInArchive)(LPCWSTR FormatName, void** OutArchive);
+
+    struct RustCodecsApi
+    {
+        bool Loaded = false;
+        HMODULE Module = nullptr;
+        PFN_ZiptideRustIsFormatSupported IsFormatSupported = nullptr;
+        PFN_ZiptideRustGetSupportedFormats GetSupportedFormats = nullptr;
+        PFN_ZiptideRustCreateInArchive CreateInArchive = nullptr;
+    };
+
+    const RustCodecsApi& GetRustCodecsApi()
+    {
+        static RustCodecsApi s_Api{};
+        static bool s_Init = false;
+        static std::mutex s_InitMutex;
+        std::lock_guard<std::mutex> lock(s_InitMutex);
+        if (!s_Init)
+        {
+            s_Init = true;
+            std::wstring baseDir;
+            if (GetBrokerModuleDirectory(baseDir))
+            {
+                std::wstring dllPath = baseDir + L"Ziptide.RustCodecs.dll";
+                HMODULE mod = ::LoadLibraryExW(
+                    dllPath.c_str(),
+                    nullptr,
+                    LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR |
+                    LOAD_LIBRARY_SEARCH_APPLICATION_DIR |
+                    LOAD_LIBRARY_SEARCH_SYSTEM32);
+                if (!mod)
+                {
+                    mod = ::LoadLibraryW(dllPath.c_str());
+                }
+                if (mod)
+                {
+                    auto pIsSupp = reinterpret_cast<PFN_ZiptideRustIsFormatSupported>(
+                        ::GetProcAddress(mod, "ZiptideRustIsFormatSupported"));
+                    auto pGetFmts = reinterpret_cast<PFN_ZiptideRustGetSupportedFormats>(
+                        ::GetProcAddress(mod, "ZiptideRustGetSupportedFormats"));
+                    auto pCreate = reinterpret_cast<PFN_ZiptideRustCreateInArchive>(
+                        ::GetProcAddress(mod, "ZiptideRustCreateInArchive"));
+                    if (pIsSupp && pCreate)
+                    {
+                        s_Api.Module = mod;
+                        s_Api.IsFormatSupported = pIsSupp;
+                        s_Api.GetSupportedFormats = pGetFmts;
+                        s_Api.CreateInArchive = pCreate;
+                        s_Api.Loaded = true;
+                    }
+                    else
+                    {
+                        ::FreeLibrary(mod);
+                    }
+                }
+            }
+        }
+        return s_Api;
+    }
+
+    HRESULT CreateSandboxedOrGuardedBackend(
+        const std::wstring& dllFileName,
+        const GUID& clsid,
+        const std::wstring& formatName,
+        uint32_t sandboxMode,
+        uint32_t maxWorkerMem,
+        IUnknown* directArchive,
+        IInArchive** outArchive);
+
+    // -------------------------------------------------------------------------
+    // Hybrid Pure-Rust -> LPAC Sandbox Proxy (CHybridRustInArchive)
+    // Parses zip, tar, gzip, zstd in memory-safe pure Rust guarded by RiskAnalyzer,
+    // transparently falling back to LPAC-sandboxed 7-Zip on exotic methods or IOutArchive
+    // updates when RustParsersMode == Prefer (or failing closed in StrictOnly).
+    // -------------------------------------------------------------------------
+    class CHybridRustInArchive final
+        : public IInArchive
+        , public IArchiveOpenSeq
+        , public IArchiveAllowTail
+        , public IArchiveKeepModeForNextOpen
+        , public ISetProperties
+        , public ISetCompressCodecsInfo
+        , public IArchiveGetRawProps
+        , public IArchiveGetRootProps
+        , public IInArchiveGetStream
+        , public IOutArchive
+    {
+    public:
+        CHybridRustInArchive(
+            IInArchive* rustArc,
+            const std::wstring& dllFileName,
+            const GUID& clsid,
+            const std::wstring& formatName,
+            uint32_t rustMode,
+            uint32_t sandboxMode,
+            uint32_t maxWorkerMem,
+            IUnknown* directFallback)
+            : m_RustArc(rustArc)
+            , m_DllFileName(dllFileName)
+            , m_Clsid(clsid)
+            , m_FormatName(formatName)
+            , m_RustMode(rustMode)
+            , m_SandboxMode(sandboxMode)
+            , m_MaxWorkerMem(maxWorkerMem)
+            , m_DirectFallback(directFallback)
+            , m_Analyzer(RiskAnalyzer::LoadFromK7BasePolicies())
+        {
+            if (m_RustArc)
+            {
+                m_RustArc->AddRef();
+                m_RustArc->QueryInterface(__uuidof(IInArchiveGetStream), reinterpret_cast<void**>(&m_RustGetStream));
+            }
+            if (m_DirectFallback)
+            {
+                m_DirectFallback->AddRef();
+            }
+        }
+
+        ~CHybridRustInArchive()
+        {
+            ClearCachedProps();
+            ReleaseFallback();
+            ReleaseSavedOpenState();
+            if (m_RustGetStream) { m_RustGetStream->Release(); m_RustGetStream = nullptr; }
+            if (m_RustArc) { m_RustArc->Release(); m_RustArc = nullptr; }
+            if (m_DirectFallback) { m_DirectFallback->Release(); m_DirectFallback = nullptr; }
+        }
+
+        HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void** ppv) override
+        {
+            if (!ppv) return E_POINTER;
+            *ppv = nullptr;
+            if (riid == __uuidof(IUnknown) || riid == __uuidof(IInArchive))
+            {
+                *ppv = static_cast<IInArchive*>(this); AddRef(); return S_OK;
+            }
+            if (riid == __uuidof(ISetProperties))
+            {
+                *ppv = static_cast<ISetProperties*>(this); AddRef(); return S_OK;
+            }
+            if (riid == __uuidof(ISetCompressCodecsInfo))
+            {
+                *ppv = static_cast<ISetCompressCodecsInfo*>(this); AddRef(); return S_OK;
+            }
+            if (riid == __uuidof(IArchiveAllowTail))
+            {
+                *ppv = static_cast<IArchiveAllowTail*>(this); AddRef(); return S_OK;
+            }
+            if (riid == __uuidof(IArchiveKeepModeForNextOpen))
+            {
+                *ppv = static_cast<IArchiveKeepModeForNextOpen*>(this); AddRef(); return S_OK;
+            }
+            if (riid == __uuidof(IArchiveOpenSeq))
+            {
+                *ppv = static_cast<IArchiveOpenSeq*>(this); AddRef(); return S_OK;
+            }
+            if (riid == __uuidof(IInArchiveGetStream))
+            {
+                if (m_FallbackArc ? (m_FallbackGetStream != nullptr) : (m_RustGetStream != nullptr))
+                {
+                    *ppv = static_cast<IInArchiveGetStream*>(this); AddRef(); return S_OK;
+                }
+                return E_NOINTERFACE;
+            }
+            if (riid == __uuidof(IArchiveGetRawProps))
+            {
+                if (m_FallbackRawProps)
+                {
+                    *ppv = static_cast<IArchiveGetRawProps*>(this); AddRef(); return S_OK;
+                }
+                return E_NOINTERFACE;
+            }
+            if (riid == __uuidof(IArchiveGetRootProps))
+            {
+                if (m_FallbackRootProps)
+                {
+                    *ppv = static_cast<IArchiveGetRootProps*>(this); AddRef(); return S_OK;
+                }
+                return E_NOINTERFACE;
+            }
+            if (riid == __uuidof(IOutArchive))
+            {
+                if (m_FallbackOutArc)
+                {
+                    *ppv = static_cast<IOutArchive*>(this); AddRef(); return S_OK;
+                }
+                // Writable formats (zip, tar) support lazy transition to LPAC worker on update
+                if (m_RustMode != K7_BASE_RUST_PARSERS_STRICT_ONLY &&
+                    (_wcsicmp(m_FormatName.c_str(), L"zip") == 0 ||
+                     _wcsicmp(m_FormatName.c_str(), L"tar") == 0))
+                {
+                    *ppv = static_cast<IOutArchive*>(this); AddRef(); return S_OK;
+                }
+                return E_NOINTERFACE;
+            }
+            return E_NOINTERFACE;
+        }
+
+        ULONG STDMETHODCALLTYPE AddRef() override { return ++m_RefCount; }
+        ULONG STDMETHODCALLTYPE Release() override
+        {
+            ULONG c = --m_RefCount;
+            if (c == 0) delete this;
+            return c;
+        }
+
+        HRESULT STDMETHODCALLTYPE SetCompressCodecsInfo(ICompressCodecsInfo* Info) override
+        {
+            if (m_FallbackSetCodecs) return m_FallbackSetCodecs->SetCompressCodecsInfo(Info);
+            return S_OK;
+        }
+
+        HRESULT STDMETHODCALLTYPE SetProperties(const wchar_t* const* Names, const PROPVARIANT* Values, UINT32 NumProps) override
+        {
+            if (m_FallbackSetProps)
+            {
+                return m_FallbackSetProps->SetProperties(Names, Values, NumProps);
+            }
+            ClearCachedProps();
+            m_CachedPropNames.reserve(NumProps);
+            m_CachedPropValues.reserve(NumProps);
+            for (UINT32 i = 0; i < NumProps; ++i)
+            {
+                m_CachedPropNames.push_back(Names && Names[i] ? std::wstring(Names[i]) : std::wstring());
+                PROPVARIANT copy{};
+                ::PropVariantInit(&copy);
+                if (Values)
+                {
+                    ::PropVariantCopy(&copy, &Values[i]);
+                }
+                m_CachedPropValues.push_back(copy);
+            }
+            return S_OK;
+        }
+
+        HRESULT STDMETHODCALLTYPE AllowTail(INT32 Allow) override
+        {
+            m_HasAllowTail = true;
+            m_AllowTailVal = Allow;
+            if (m_FallbackAllowTail) return m_FallbackAllowTail->AllowTail(Allow);
+            return S_OK;
+        }
+
+        HRESULT STDMETHODCALLTYPE KeepModeForNextOpen() override
+        {
+            m_HasKeepMode = true;
+            if (m_FallbackKeepMode) return m_FallbackKeepMode->KeepModeForNextOpen();
+            return S_OK;
+        }
+
+        HRESULT STDMETHODCALLTYPE Open(IInStream* Stream, const PUINT64 MaxCheckStartPosition, IArchiveOpenCallback* OpenCallback) override
+        {
+            if (!Stream) return E_INVALIDARG;
+            ReleaseFallback();
+            ReleaseSavedOpenState();
+
+            UINT64 startPos = 0;
+            Stream->Seek(0, STREAM_SEEK_CUR, &startPos);
+            m_ArchiveInputBytes = QueryStreamInputSize(Stream);
+
+            HRESULT hr = m_RustArc ? m_RustArc->Open(Stream, MaxCheckStartPosition, OpenCallback) : kZiptideERustUnsupported;
+            if (hr == S_OK)
+            {
+                m_SavedStream = Stream;
+                m_SavedStream->AddRef();
+                m_SavedStartPos = startPos;
+                m_SavedHasMaxCheck = (MaxCheckStartPosition != nullptr);
+                m_SavedMaxCheck = MaxCheckStartPosition ? *MaxCheckStartPosition : 0;
+                return S_OK;
+            }
+            if (hr == S_FALSE)
+            {
+                return S_FALSE;
+            }
+
+            // Valid archive signature but unsupported legacy/encrypted/exotic feature
+            if (m_RustMode == K7_BASE_RUST_PARSERS_STRICT_ONLY)
+            {
+                RecordBlockedReason(
+                    L"RustParsersMode=StrictOnly rejected fallback to legacy C++ parser for format '" +
+                    m_FormatName + L"'.");
+                return E_ACCESSDENIED;
+            }
+
+            // RustParsersMode == Prefer: rewind and delegate transparently to LPAC-sandboxed 7-Zip worker!
+            Stream->Seek(static_cast<INT64>(startPos), STREAM_SEEK_SET, nullptr);
+            hr = EnsureFallbackCreated();
+            if (FAILED(hr))
+            {
+                return hr;
+            }
+            return m_FallbackArc->Open(Stream, MaxCheckStartPosition, OpenCallback);
+        }
+
+        HRESULT STDMETHODCALLTYPE OpenSeq(ISequentialInStream* Stream) override
+        {
+            if (m_RustMode == K7_BASE_RUST_PARSERS_STRICT_ONLY)
+            {
+                RecordBlockedReason(
+                    L"RustParsersMode=StrictOnly rejected sequential fallback to legacy C++ parser for format '" +
+                    m_FormatName + L"'.");
+                return E_ACCESSDENIED;
+            }
+            HRESULT hr = EnsureFallbackCreated();
+            if (FAILED(hr)) return hr;
+            return m_FallbackOpenSeq ? m_FallbackOpenSeq->OpenSeq(Stream) : E_NOINTERFACE;
+        }
+
+        HRESULT STDMETHODCALLTYPE Close() override
+        {
+            ReleaseSavedOpenState();
+            if (m_FallbackArc) return m_FallbackArc->Close();
+            return m_RustArc ? m_RustArc->Close() : S_OK;
+        }
+
+        HRESULT STDMETHODCALLTYPE GetNumberOfItems(PUINT32 NumItems) override
+        {
+            return ActiveArc()->GetNumberOfItems(NumItems);
+        }
+
+        HRESULT STDMETHODCALLTYPE GetProperty(UINT32 Index, PROPID PropId, LPPROPVARIANT Value) override
+        {
+            return ActiveArc()->GetProperty(Index, PropId, Value);
+        }
+
+        HRESULT STDMETHODCALLTYPE GetArchiveProperty(PROPID PropId, LPPROPVARIANT Value) override
+        {
+            return ActiveArc()->GetArchiveProperty(PropId, Value);
+        }
+
+        HRESULT STDMETHODCALLTYPE GetNumberOfProperties(PUINT32 NumProps) override
+        {
+            return ActiveArc()->GetNumberOfProperties(NumProps);
+        }
+
+        HRESULT STDMETHODCALLTYPE GetPropertyInfo(UINT32 Index, BSTR* Name, PROPID* PropId, VARTYPE* VarType) override
+        {
+            return ActiveArc()->GetPropertyInfo(Index, Name, PropId, VarType);
+        }
+
+        HRESULT STDMETHODCALLTYPE GetNumberOfArchiveProperties(PUINT32 NumProps) override
+        {
+            return ActiveArc()->GetNumberOfArchiveProperties(NumProps);
+        }
+
+        HRESULT STDMETHODCALLTYPE GetArchivePropertyInfo(UINT32 Index, BSTR* Name, PROPID* PropId, VARTYPE* VarType) override
+        {
+            return ActiveArc()->GetArchivePropertyInfo(Index, Name, PropId, VarType);
+        }
+
+        HRESULT STDMETHODCALLTYPE Extract(const PUINT32 Indices, UINT32 NumItems, BOOL TestMode, IArchiveExtractCallback* ExtractCallback) override
+        {
+            if (m_FallbackArc)
+            {
+                return m_FallbackArc->Extract(Indices, NumItems, TestMode, ExtractCallback);
+            }
+
+            // Pure-Rust fast path guarded by the exact same RiskAnalyzer + zip-bomb/symlink/ADS gates!
+            m_Analyzer.ResetExtractionState(m_ArchiveInputBytes);
+            if (!TestMode)
+            {
+                RiskVerdict hv = EvaluateArchiveHeaderFromArchive(m_RustArc, m_FormatName, m_Analyzer);
+                if (hv.Blocked)
+                {
+                    RecordBlockedReason(hv.Detail);
+                    return E_ACCESSDENIED;
+                }
+            }
+            CGuardedExtractCallback* guardedCb = new CGuardedExtractCallback(
+                m_RustArc, nullptr, ExtractCallback, &m_Analyzer, TestMode != FALSE);
+            HRESULT hr = m_RustArc->Extract(Indices, NumItems, TestMode, guardedCb);
+            const bool blocked = guardedCb->WasBlocked();
+            guardedCb->Release();
+            return blocked ? E_ACCESSDENIED : hr;
+        }
+
+        HRESULT STDMETHODCALLTYPE GetStream(UINT32 Index, ISequentialInStream** Stream) override
+        {
+            if (m_FallbackGetStream) return m_FallbackGetStream->GetStream(Index, Stream);
+            if (m_RustGetStream) return m_RustGetStream->GetStream(Index, Stream);
+            return E_NOINTERFACE;
+        }
+
+        // IArchiveGetRawProps / IArchiveGetRootProps (delegated when fallback active)
+        HRESULT STDMETHODCALLTYPE GetParent(UINT32 Index, PUINT32 Parent, PUINT32 ParentType) override
+        {
+            return m_FallbackRawProps ? m_FallbackRawProps->GetParent(Index, Parent, ParentType) : E_NOINTERFACE;
+        }
+        HRESULT STDMETHODCALLTYPE GetRawProp(UINT32 Index, PROPID PropId, const void** Data, PUINT32 DataSize, PUINT32 PropType) override
+        {
+            return m_FallbackRawProps ? m_FallbackRawProps->GetRawProp(Index, PropId, Data, DataSize, PropType) : E_NOINTERFACE;
+        }
+        HRESULT STDMETHODCALLTYPE GetNumRawProps(PUINT32 NumProps) override
+        {
+            return m_FallbackRawProps ? m_FallbackRawProps->GetNumRawProps(NumProps) : E_NOINTERFACE;
+        }
+        HRESULT STDMETHODCALLTYPE GetRawPropInfo(UINT32 Index, BSTR* Name, PROPID* PropId) override
+        {
+            return m_FallbackRawProps ? m_FallbackRawProps->GetRawPropInfo(Index, Name, PropId) : E_NOINTERFACE;
+        }
+        HRESULT STDMETHODCALLTYPE GetRootProp(PROPID PropId, LPPROPVARIANT Value) override
+        {
+            return m_FallbackRootProps ? m_FallbackRootProps->GetRootProp(PropId, Value) : E_NOINTERFACE;
+        }
+        HRESULT STDMETHODCALLTYPE GetRootRawProp(PROPID PropId, const void** Data, PUINT32 DataSize, PUINT32 PropType) override
+        {
+            return m_FallbackRootProps ? m_FallbackRootProps->GetRootRawProp(PropId, Data, DataSize, PropType) : E_NOINTERFACE;
+        }
+
+        // IOutArchive: lazily transition an existing Rust-opened archive to the LPAC worker for in-place updates
+        HRESULT STDMETHODCALLTYPE GetFileTimeType(PUINT32 Type) override
+        {
+            HRESULT hr = EnsureFallbackOpenForUpdate();
+            if (FAILED(hr)) return hr;
+            return m_FallbackOutArc ? m_FallbackOutArc->GetFileTimeType(Type) : E_NOINTERFACE;
+        }
+
+        HRESULT STDMETHODCALLTYPE UpdateItems(ISequentialOutStream* OutStream, UINT32 NumItems, IArchiveUpdateCallback* UpdateCallback) override
+        {
+            HRESULT hr = EnsureFallbackOpenForUpdate();
+            if (FAILED(hr)) return hr;
+            return m_FallbackOutArc ? m_FallbackOutArc->UpdateItems(OutStream, NumItems, UpdateCallback) : E_NOINTERFACE;
+        }
+
+    private:
+        IInArchive* ActiveArc() const { return m_FallbackArc ? m_FallbackArc : m_RustArc; }
+
+        void ClearCachedProps()
+        {
+            for (auto& pv : m_CachedPropValues)
+            {
+                ::PropVariantClear(&pv);
+            }
+            m_CachedPropValues.clear();
+            m_CachedPropNames.clear();
+        }
+
+        void ReleaseSavedOpenState()
+        {
+            if (m_SavedStream) { m_SavedStream->Release(); m_SavedStream = nullptr; }
+            m_SavedStartPos = 0;
+            m_SavedHasMaxCheck = false;
+            m_SavedMaxCheck = 0;
+        }
+
+        void ReleaseFallback()
+        {
+            if (m_FallbackOutArc) { m_FallbackOutArc->Release(); m_FallbackOutArc = nullptr; }
+            if (m_FallbackGetStream) { m_FallbackGetStream->Release(); m_FallbackGetStream = nullptr; }
+            if (m_FallbackRootProps) { m_FallbackRootProps->Release(); m_FallbackRootProps = nullptr; }
+            if (m_FallbackRawProps) { m_FallbackRawProps->Release(); m_FallbackRawProps = nullptr; }
+            if (m_FallbackSetCodecs) { m_FallbackSetCodecs->Release(); m_FallbackSetCodecs = nullptr; }
+            if (m_FallbackSetProps) { m_FallbackSetProps->Release(); m_FallbackSetProps = nullptr; }
+            if (m_FallbackKeepMode) { m_FallbackKeepMode->Release(); m_FallbackKeepMode = nullptr; }
+            if (m_FallbackAllowTail) { m_FallbackAllowTail->Release(); m_FallbackAllowTail = nullptr; }
+            if (m_FallbackOpenSeq) { m_FallbackOpenSeq->Release(); m_FallbackOpenSeq = nullptr; }
+            if (m_FallbackArc) { m_FallbackArc->Release(); m_FallbackArc = nullptr; }
+        }
+
+        HRESULT EnsureFallbackCreated()
+        {
+            if (m_FallbackArc) return S_OK;
+            IInArchive* backend = nullptr;
+            HRESULT hr = CreateSandboxedOrGuardedBackend(
+                m_DllFileName, m_Clsid, m_FormatName,
+                m_SandboxMode, m_MaxWorkerMem, m_DirectFallback, &backend);
+            if (FAILED(hr) || !backend)
+            {
+                return FAILED(hr) ? hr : E_FAIL;
+            }
+            m_FallbackArc = backend;
+            m_FallbackArc->QueryInterface(__uuidof(IArchiveOpenSeq), reinterpret_cast<void**>(&m_FallbackOpenSeq));
+            m_FallbackArc->QueryInterface(__uuidof(IArchiveAllowTail), reinterpret_cast<void**>(&m_FallbackAllowTail));
+            m_FallbackArc->QueryInterface(__uuidof(IArchiveKeepModeForNextOpen), reinterpret_cast<void**>(&m_FallbackKeepMode));
+            m_FallbackArc->QueryInterface(__uuidof(ISetProperties), reinterpret_cast<void**>(&m_FallbackSetProps));
+            m_FallbackArc->QueryInterface(__uuidof(ISetCompressCodecsInfo), reinterpret_cast<void**>(&m_FallbackSetCodecs));
+            m_FallbackArc->QueryInterface(__uuidof(IArchiveGetRawProps), reinterpret_cast<void**>(&m_FallbackRawProps));
+            m_FallbackArc->QueryInterface(__uuidof(IArchiveGetRootProps), reinterpret_cast<void**>(&m_FallbackRootProps));
+            m_FallbackArc->QueryInterface(__uuidof(IInArchiveGetStream), reinterpret_cast<void**>(&m_FallbackGetStream));
+            m_FallbackArc->QueryInterface(__uuidof(IOutArchive), reinterpret_cast<void**>(&m_FallbackOutArc));
+
+            if (m_HasAllowTail && m_FallbackAllowTail)
+            {
+                m_FallbackAllowTail->AllowTail(m_AllowTailVal);
+            }
+            if (m_HasKeepMode && m_FallbackKeepMode)
+            {
+                m_FallbackKeepMode->KeepModeForNextOpen();
+            }
+            if (!m_CachedPropNames.empty() && m_FallbackSetProps)
+            {
+                std::vector<const wchar_t*> ptrs;
+                ptrs.reserve(m_CachedPropNames.size());
+                for (const auto& s : m_CachedPropNames) ptrs.push_back(s.c_str());
+                m_FallbackSetProps->SetProperties(
+                    ptrs.data(),
+                    m_CachedPropValues.data(),
+                    static_cast<UINT32>(ptrs.size()));
+            }
+            return S_OK;
+        }
+
+        HRESULT EnsureFallbackOpenForUpdate()
+        {
+            if (m_FallbackArc) return S_OK;
+            if (m_RustMode == K7_BASE_RUST_PARSERS_STRICT_ONLY)
+            {
+                return E_ACCESSDENIED;
+            }
+            HRESULT hr = EnsureFallbackCreated();
+            if (FAILED(hr)) return hr;
+            if (m_SavedStream)
+            {
+                if (m_RustArc) m_RustArc->Close();
+                m_SavedStream->Seek(static_cast<INT64>(m_SavedStartPos), STREAM_SEEK_SET, nullptr);
+                UINT64 mc = m_SavedMaxCheck;
+                hr = m_FallbackArc->Open(m_SavedStream, m_SavedHasMaxCheck ? &mc : nullptr, nullptr);
+                if (FAILED(hr)) return hr;
+            }
+            return S_OK;
+        }
+
+        std::atomic<ULONG> m_RefCount{ 1 };
+        IInArchive* m_RustArc = nullptr;
+        IInArchiveGetStream* m_RustGetStream = nullptr;
+
+        std::wstring m_DllFileName;
+        GUID m_Clsid{};
+        std::wstring m_FormatName;
+        uint32_t m_RustMode = K7_BASE_RUST_PARSERS_PREFER;
+        uint32_t m_SandboxMode = K7_BASE_SANDBOX_MODE_AUTO;
+        uint32_t m_MaxWorkerMem = 0;
+        IUnknown* m_DirectFallback = nullptr;
+        uint64_t m_ArchiveInputBytes = 0;
+        RiskAnalyzer m_Analyzer;
+
+        // Cached open state for lazy IOutArchive transition
+        IInStream* m_SavedStream = nullptr;
+        UINT64 m_SavedStartPos = 0;
+        bool m_SavedHasMaxCheck = false;
+        UINT64 m_SavedMaxCheck = 0;
+        bool m_HasAllowTail = false;
+        INT32 m_AllowTailVal = 0;
+        bool m_HasKeepMode = false;
+        std::vector<std::wstring> m_CachedPropNames;
+        std::vector<PROPVARIANT> m_CachedPropValues;
+
+        // Lazy LPAC-sandboxed 7-Zip backend
+        IInArchive* m_FallbackArc = nullptr;
+        IArchiveOpenSeq* m_FallbackOpenSeq = nullptr;
+        IArchiveAllowTail* m_FallbackAllowTail = nullptr;
+        IArchiveKeepModeForNextOpen* m_FallbackKeepMode = nullptr;
+        ISetProperties* m_FallbackSetProps = nullptr;
+        ISetCompressCodecsInfo* m_FallbackSetCodecs = nullptr;
+        IArchiveGetRawProps* m_FallbackRawProps = nullptr;
+        IArchiveGetRootProps* m_FallbackRootProps = nullptr;
+        IInArchiveGetStream* m_FallbackGetStream = nullptr;
+        IOutArchive* m_FallbackOutArc = nullptr;
+    };
+
+    HRESULT CreateSandboxedOrGuardedBackend(
+        const std::wstring& dllFileName,
+        const GUID& clsid,
+        const std::wstring& formatName,
+        uint32_t sandboxMode,
+        uint32_t maxWorkerMem,
+        IUnknown* directArchive,
+        IInArchive** outArchive)
+    {
+        *outArchive = nullptr;
+        if (sandboxMode != K7_BASE_SANDBOX_MODE_DISABLED)
+        {
+            WorkerProcess worker;
+            DWORD launchErr = ERROR_SUCCESS;
+            if (LaunchBestIsolatedWorker(sandboxMode, maxWorkerMem, worker, launchErr))
+            {
+                WireWriter initReq;
+                initReq.WriteU32(kProtocolVersion);
+                initReq.WriteWString(dllFileName);
+                initReq.WriteGuid(clsid);
+                initReq.WriteString(SerializeK7PolicyList(K7_BASE_POLICY_LIST_ALLOWED_HANDLERS));
+                initReq.WriteString(SerializeK7PolicyList(K7_BASE_POLICY_LIST_BLOCKED_HANDLERS));
+                initReq.WriteString(SerializeK7PolicyList(K7_BASE_POLICY_LIST_ALLOWED_CODECS));
+                initReq.WriteString(SerializeK7PolicyList(K7_BASE_POLICY_LIST_BLOCKED_CODECS));
+
+                MsgType rxType{};
+                std::vector<uint8_t> rxPayload;
+                if (SendFrame(worker.PipeWrite, MsgType::OpInit, initReq.Data) &&
+                    RecvFrame(worker.PipeRead, rxType, rxPayload) &&
+                    rxType == MsgType::Response)
+                {
+                    WireReader r(rxPayload);
+                    HRESULT initHr = E_FAIL;
+                    uint32_t caps = 0;
+                    if (r.ReadHr(initHr) && r.ReadU32(caps) && SUCCEEDED(initHr))
+                    {
+                        *outArchive = static_cast<IInArchive*>(
+                            new CSandboxedInArchive(std::move(worker), caps, formatName));
+                        return S_OK;
+                    }
+                }
+                worker.TerminateAndClose();
+                if (sandboxMode == K7_BASE_SANDBOX_MODE_ENFORCE)
+                {
+                    RecordBlockedReason(L"SandboxMode=Enforce failed closed: LPAC worker could not initialize handler.");
+                    return E_ACCESSDENIED;
+                }
+            }
+            else if (sandboxMode == K7_BASE_SANDBOX_MODE_ENFORCE)
+            {
+                RecordBlockedReason(
+                    L"SandboxMode=Enforce failed closed: unable to establish LPAC/AppContainer sandbox (Win32 error " +
+                    std::to_wstring(launchErr) + L").");
+                return E_ACCESSDENIED;
+            }
+        }
+
+        IInArchive* directIn = nullptr;
+        if (directArchive)
+        {
+            HRESULT hr = directArchive->QueryInterface(__uuidof(IInArchive), reinterpret_cast<void**>(&directIn));
+            if (FAILED(hr) || !directIn)
+            {
+                return FAILED(hr) ? hr : E_NOINTERFACE;
+            }
+        }
+        else
+        {
+            std::wstring baseDir;
+            if (!GetBrokerModuleDirectory(baseDir)) return E_FAIL;
+            std::wstring fullDll = baseDir + dllFileName;
+            HMODULE mod = ::LoadLibraryExW(
+                fullDll.c_str(), nullptr,
+                LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_APPLICATION_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
+            if (!mod) mod = ::LoadLibraryW(fullDll.c_str());
+            if (!mod) return E_FAIL;
+            auto pfnCreate = reinterpret_cast<PFN_CreateObject>(::GetProcAddress(mod, "CreateObject"));
+            if (!pfnCreate) return E_FAIL;
+            HRESULT hr = pfnCreate(&clsid, &__uuidof(IInArchive), reinterpret_cast<void**>(&directIn));
+            if (FAILED(hr) || !directIn) return FAILED(hr) ? hr : E_FAIL;
+        }
+        g_LastAchievedTier.store(ZiptideSandboxTierInProcessGuarded, std::memory_order_relaxed);
+        *outArchive = static_cast<IInArchive*>(new CGuardedInArchive(directIn, formatName));
+        directIn->Release();
+        return S_OK;
+    }
 }
 
 // =============================================================================
@@ -2533,79 +3183,65 @@ EXTERN_C HRESULT WINAPI ZiptideSandboxCreateInArchive(
     }
     *OutArchive = nullptr;
 
+    const std::wstring dllName(DllFileName);
     const std::wstring fmtName = FormatName ? std::wstring(FormatName) : std::wstring();
     const uint32_t sandboxMode = ::K7BaseGetSandboxModePolicy();
     const uint32_t maxWorkerMem = ::K7BaseGetMaxWorkerMemoryMBPolicy();
+    const uint32_t rustMode = ::K7BaseGetRustParsersModePolicy();
 
-    if (sandboxMode != K7_BASE_SANDBOX_MODE_DISABLED)
+    // Pure-Rust memory-safe fast path for everyday formats (zip, tar, gzip, zstd)
+    if (rustMode != K7_BASE_RUST_PARSERS_DISABLED && !fmtName.empty())
     {
-        WorkerProcess worker;
-        DWORD launchErr = ERROR_SUCCESS;
-        if (LaunchBestIsolatedWorker(sandboxMode, maxWorkerMem, worker, launchErr))
+        const RustCodecsApi& rust = GetRustCodecsApi();
+        if (rust.Loaded && rust.IsFormatSupported(fmtName.c_str()))
         {
-            WireWriter initReq;
-            initReq.WriteU32(kProtocolVersion);
-            initReq.WriteWString(std::wstring(DllFileName));
-            initReq.WriteGuid(*Clsid);
-            initReq.WriteString(SerializeK7PolicyList(K7_BASE_POLICY_LIST_ALLOWED_HANDLERS));
-            initReq.WriteString(SerializeK7PolicyList(K7_BASE_POLICY_LIST_BLOCKED_HANDLERS));
-            initReq.WriteString(SerializeK7PolicyList(K7_BASE_POLICY_LIST_ALLOWED_CODECS));
-            initReq.WriteString(SerializeK7PolicyList(K7_BASE_POLICY_LIST_BLOCKED_CODECS));
-
-            MsgType rxType{};
-            std::vector<uint8_t> rxPayload;
-            if (SendFrame(worker.PipeWrite, MsgType::OpInit, initReq.Data) &&
-                RecvFrame(worker.PipeRead, rxType, rxPayload) &&
-                rxType == MsgType::Response)
+            void* rustRaw = nullptr;
+            if (SUCCEEDED(rust.CreateInArchive(fmtName.c_str(), &rustRaw)) && rustRaw)
             {
-                WireReader r(rxPayload);
-                HRESULT initHr = E_FAIL;
-                uint32_t caps = 0;
-                if (r.ReadHr(initHr) && r.ReadU32(caps) && SUCCEEDED(initHr))
-                {
-                    *OutArchive = static_cast<IInArchive*>(
-                        new CSandboxedInArchive(std::move(worker), caps, fmtName));
-                    return S_OK;
-                }
+                IInArchive* rustArc = static_cast<IInArchive*>(rustRaw);
+                *OutArchive = static_cast<IInArchive*>(new CHybridRustInArchive(
+                    rustArc,
+                    dllName,
+                    *Clsid,
+                    fmtName,
+                    rustMode,
+                    sandboxMode,
+                    maxWorkerMem,
+                    DirectArchive));
+                rustArc->Release();
+                return S_OK;
             }
-            worker.TerminateAndClose();
-            if (sandboxMode == K7_BASE_SANDBOX_MODE_ENFORCE)
+            if (rustMode == K7_BASE_RUST_PARSERS_STRICT_ONLY)
             {
-                RecordBlockedReason(L"SandboxMode=Enforce failed closed: LPAC worker could not initialize handler.");
+                RecordBlockedReason(L"RustParsersMode=StrictOnly failed closed: unable to instantiate Rust codec.");
                 return E_ACCESSDENIED;
             }
         }
-        else if (sandboxMode == K7_BASE_SANDBOX_MODE_ENFORCE)
+        else if (!rust.Loaded && rustMode == K7_BASE_RUST_PARSERS_STRICT_ONLY &&
+                 (_wcsicmp(fmtName.c_str(), L"zip") == 0 ||
+                  _wcsicmp(fmtName.c_str(), L"tar") == 0 ||
+                  _wcsicmp(fmtName.c_str(), L"gzip") == 0 ||
+                  _wcsicmp(fmtName.c_str(), L"zstd") == 0))
         {
-            RecordBlockedReason(
-                L"SandboxMode=Enforce failed closed: unable to establish LPAC/AppContainer sandbox (Win32 error " +
-                std::to_wstring(launchErr) + L").");
+            RecordBlockedReason(L"RustParsersMode=StrictOnly failed closed: Ziptide.RustCodecs.dll is not available.");
             return E_ACCESSDENIED;
         }
     }
 
-    // SandboxMode == Disabled OR SandboxMode == Auto fallback when OS denied worker creation:
-    // Still wrap in CGuardedInArchive so every GPO extraction safety & structural risk gate applies!
-    if (!DirectArchive)
+    IInArchive* backend = nullptr;
+    HRESULT hr = CreateSandboxedOrGuardedBackend(
+        dllName, *Clsid, fmtName, sandboxMode, maxWorkerMem, DirectArchive, &backend);
+    if (SUCCEEDED(hr) && backend)
     {
-        return E_FAIL;
+        *OutArchive = backend;
     }
-    IInArchive* directIn = nullptr;
-    HRESULT hr = DirectArchive->QueryInterface(__uuidof(IInArchive), reinterpret_cast<void**>(&directIn));
-    if (FAILED(hr) || !directIn)
-    {
-        return FAILED(hr) ? hr : E_NOINTERFACE;
-    }
-    g_LastAchievedTier.store(ZiptideSandboxTierInProcessGuarded, std::memory_order_relaxed);
-    *OutArchive = static_cast<IInArchive*>(new CGuardedInArchive(directIn, fmtName));
-    directIn->Release();
-    return S_OK;
+    return hr;
 }
 
 EXTERN_C HRESULT WINAPI ZiptideSandboxProbeCapabilities(
     _Inout_ ZIPTIDE_SANDBOX_PROBE_INFO* OutInfo)
 {
-    if (!OutInfo || OutInfo->StructSize < sizeof(ZIPTIDE_SANDBOX_PROBE_INFO))
+    if (!OutInfo || OutInfo->StructSize < offsetof(ZIPTIDE_SANDBOX_PROBE_INFO, RustParsersMode))
     {
         return E_INVALIDARG;
     }
@@ -2619,6 +3255,18 @@ EXTERN_C HRESULT WINAPI ZiptideSandboxProbeCapabilities(
     OutInfo->BlockSymlinksOnExtract = ::K7BaseGetBlockSymlinksOnExtractPolicy() ? TRUE : FALSE;
     OutInfo->BlockAlternateDataStreamsOnExtract = ::K7BaseGetBlockAlternateDataStreamsOnExtractPolicy() ? TRUE : FALSE;
     OutInfo->LastWin32Error = ERROR_SUCCESS;
+
+    if (OutInfo->StructSize >= sizeof(ZIPTIDE_SANDBOX_PROBE_INFO))
+    {
+        OutInfo->RustParsersMode = ::K7BaseGetRustParsersModePolicy();
+        const RustCodecsApi& rust = GetRustCodecsApi();
+        OutInfo->RustCodecsLoaded = rust.Loaded ? TRUE : FALSE;
+        OutInfo->RustFormats[0] = L'\0';
+        if (rust.Loaded && rust.GetSupportedFormats)
+        {
+            rust.GetSupportedFormats(OutInfo->RustFormats, ARRAYSIZE(OutInfo->RustFormats));
+        }
+    }
 
     if (OutInfo->ActivePolicyMode == K7_BASE_SANDBOX_MODE_DISABLED)
     {

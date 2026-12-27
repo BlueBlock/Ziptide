@@ -161,6 +161,35 @@
             </elements>
         </policy>
         <policy
+            name="RustParsersMode"
+            class="Machine"
+            displayName="$(string.RustParsersMode)"
+            explainText="$(string.RustParsersModeExplain)"
+            presentation="$(presentation.RustParsersMode)"
+            key="SOFTWARE\Policies\BlueBlock\Ziptide">
+            <parentCategory ref="SandboxAndExtractionSafety" />
+            <supportedOn ref="SUPPORTED_Ziptide10" />
+            <elements>
+                <enum id="RustParsersMode" valueName="RustParsersMode">
+                    <item displayName="$(string.RustParsersMode0)">
+                        <value>
+                            <decimal value="0" />
+                        </value>
+                    </item>
+                    <item displayName="$(string.RustParsersMode1)">
+                        <value>
+                            <decimal value="1" />
+                        </value>
+                    </item>
+                    <item displayName="$(string.RustParsersMode2)">
+                        <value>
+                            <decimal value="2" />
+                        </value>
+                    </item>
+                </enum>
+            </elements>
+        </policy>
+        <policy
             name="MaxWorkerMemoryMB"
             class="Machine"
             displayName="$(string.MaxWorkerMemoryMB)"

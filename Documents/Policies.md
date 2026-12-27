@@ -62,6 +62,17 @@ Controls Ziptide's in-broker structural risk analyzer, which inspects archive he
   - `1`: BlockCritical (Default) — blocks unambiguous exploit tricks: path traversal (`..` escaping root), absolute/drive/UNC/NT device paths, NUL/control characters, Windows reserved DOS device names (`CON`, `PRN`, `AUX`, `NUL`, `COM1`–`COM9`, `LPT1`–`LPT9`), and Unicode BiDi override spoofing (`U+202A`–`U+202E`, `U+2066`–`U+2069`).
   - `2`: BlockSuspicious (Hardened Baseline) — enforces all `BlockCritical` checks plus blocks Windows case-insensitive / trailing-space / trailing-dot filename collisions (CVE-2023-38831 style), trailing-space/dot path obfuscation, double-extension launcher lures (e.g. `report.pdf.exe`, `invoice.docx.lnk`), and non-zero polyglot offsets (`kpidOffset > 0`) on pure archive formats (`zip`, `7z`, `tar`, `gzip`, `bzip2`, `xz`, `zstd`, `Rar`, `Rar5`).
 
+### Memory-safe Rust archive parsers (`RustParsersMode`)
+
+Controls whether Ziptide routes untrusted read/list/test/extract operations for everyday archive formats (`zip`, `tar`, `gzip`, `zstd`) through pure-Rust memory-safe parsers (`Ziptide.RustCodecs.dll`) guarded by the broker's structural risk analyzer and zip-bomb gates.
+
+- **Registry Value Name:** `RustParsersMode`
+- **Type:** `REG_DWORD`
+- **Values:**
+  - `0`: Disabled — always parse via LPAC-sandboxed 7-Zip C++ handlers.
+  - `1`: Prefer (Default & Hardened Baseline) — parse `zip`, `tar`, `gzip`, and `zstd` in pure Rust; transparently fall back to the LPAC-sandboxed 7-Zip worker for exotic legacy methods (e.g. Deflate64, encrypted ZIPs, multi-volume splits) or in-place archive updates (`IOutArchive`).
+  - `2`: StrictOnly — strictly require pure-Rust parsing for `zip`, `tar`, `gzip`, and `zstd`; fail closed with `E_ACCESSDENIED` rather than falling back to legacy C++ parsers when an unsupported method is encountered.
+
 ### Maximum sandbox worker memory (`MaxWorkerMemoryMB`)
 
 Sets a hard Windows Job Object `ProcessMemoryLimit` (in megabytes) on each LPAC sandbox worker process to neutralize allocation-bomb archives.

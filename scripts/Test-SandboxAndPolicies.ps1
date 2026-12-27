@@ -134,12 +134,15 @@ function Test-IsAdmin {
 try {
     Write-Host "=== 1. Sandbox Probe (ZiptideC i) ===" -ForegroundColor Cyan
     $info = Invoke-Cli -Arguments @('i')
-    $sandboxLines = ($info.StdOut -split "`r?`n") | Where-Object { $_ -match '^(Sandbox:|  (Mode|ActiveTier|RiskPolicy|MaxWorker|MaxExtraction|MaxExpansion|Block))' }
+    $sandboxLines = ($info.StdOut -split "`r?`n") | Where-Object { $_ -match '^(Sandbox:|  (Mode|ActiveTier|RustParsers|RiskPolicy|MaxWorker|MaxExtraction|MaxExpansion|Block))' }
     $sandboxLines | ForEach-Object { Write-Host $_ }
     if ($info.StdOut -notmatch 'ActiveTier:\s+(LPAC|AppContainer|RestrictedToken)') {
         throw "Sandbox did not achieve out-of-process isolation! Output:`n$($info.StdOut)"
     }
-    Write-Host "  [OK] Out-of-process sandbox isolation active"
+    if ($info.StdOut -notmatch 'RustParsers:\s+Prefer \(zip, tar, gzip, zstd\)') {
+        throw "Pure-Rust codecs not detected in ZiptideC i! Output:`n$($info.StdOut)"
+    }
+    Write-Host "  [OK] Out-of-process sandbox isolation and pure-Rust codecs active"
 
     Write-Host "`n=== 2. Functional Round-Trips Inside Sandbox ===" -ForegroundColor Cyan
     $srcDir = Join-Path $workDir 'src'
@@ -201,6 +204,27 @@ try {
         throw ".tar.zst roundtrip SHA-256 mismatch!"
     }
     Write-Host "  [OK] .tar.zst + nested .tar roundtrip SHA-256 verified inside sandbox"
+
+    # 2d. GZIP (.gz) pure-Rust round-trip + encrypted .zip transparent LPAC fallback
+    $gzFile = Join-Path $workDir 'alpha.txt.gz'
+    $gzOut = Join-Path $workDir 'out-gz'
+    [void](Invoke-Cli -Arguments @('a', '-tgzip', $gzFile, $f1))
+    [void](Invoke-Cli -Arguments @('t', $gzFile))
+    [void](Invoke-Cli -Arguments @('x', $gzFile, "-o$gzOut", '-y'))
+    if ((Get-FileHash (Join-Path $gzOut 'alpha.txt') -Algorithm SHA256).Hash -ne $h1) {
+        throw ".gz pure-Rust roundtrip SHA-256 mismatch!"
+    }
+    Write-Host "  [OK] .gz pure-Rust roundtrip SHA-256 verified"
+
+    $encZip = Join-Path $workDir 'encrypted.zip'
+    $encZipOut = Join-Path $workDir 'out-enczip'
+    [void](Invoke-Cli -Arguments @('a', '-tzip', '-pZipFallbackPass!', $encZip, $f1))
+    [void](Invoke-Cli -Arguments @('t', '-pZipFallbackPass!', $encZip))
+    [void](Invoke-Cli -Arguments @('x', '-pZipFallbackPass!', $encZip, "-o$encZipOut", '-y'))
+    if ((Get-FileHash (Join-Path $encZipOut 'alpha.txt') -Algorithm SHA256).Hash -ne $h1) {
+        throw "Encrypted .zip LPAC fallback SHA-256 mismatch!"
+    }
+    Write-Host "  [OK] Encrypted .zip transparent Rust->LPAC fallback verified"
 
     Write-Host "`n=== 3. Default BlockCritical Structural Risk Gates (No GPO Required) ===" -ForegroundColor Cyan
     $small = [System.Text.Encoding]::ASCII.GetBytes('payload')

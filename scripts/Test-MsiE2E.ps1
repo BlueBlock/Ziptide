@@ -174,7 +174,8 @@ try {
         'NanaZip.Codecs.dll',
         'NanaZip.ZS.Codecs.dll',
         'Ziptide.Sandbox.Broker.dll',
-        'Ziptide.Sandbox.Worker.exe'
+        'Ziptide.Sandbox.Worker.exe',
+        'Ziptide.RustCodecs.dll'
     )
     foreach ($fileName in $requiredFiles) {
         $fullPath = Join-Path $installDir $fileName
@@ -226,6 +227,11 @@ try {
     }
     $tierLine = ($cliCheck.StdOut -split "`r?`n" | Where-Object { $_ -match 'ActiveTier:' } | Select-Object -First 1).Trim()
     Write-Host "  [OK] Sandbox isolation probe verified: $tierLine"
+
+    if ($cliCheck.StdOut -notmatch 'RustParsers:\s+Prefer \(zip, tar, gzip, zstd\)') {
+        throw "Expected Ziptide.RustCodecs.dll loaded in Prefer mode. Output:`n$($cliCheck.StdOut)"
+    }
+    Write-Host "  [OK] Pure-Rust codecs verified: RustParsers: Prefer (zip, tar, gzip, zstd)"
 
     # =========================================================================
     # Step 3: Functional Archive Round-Trip (.zip, .7z, .tar + .zst) & ZiptideG.exe
@@ -451,6 +457,28 @@ try {
     $bombRes = Invoke-ProcessChecked -FilePath $ziptideC -ArgumentList @('x', $bombZip, "-o$(Join-Path $workDir 'out-bomb')", '-y') -AllowNonZero
     if ($bombRes.ExitCode -eq 0) { throw "Zip-bomb circuit breaker failed to abort 8 MB expansion under MaxExtractionSizeMB=2!" }
     Write-Host "  [OK] Broker zip-bomb circuit breaker terminated worker and aborted extraction"
+
+    # 5d: Encrypted ZIP fallback in Prefer vs fail-closed in StrictOnly (RustParsersMode=2)
+    $encZip = Join-Path $workDir 'encrypted.zip'
+    [void](Invoke-ProcessChecked -FilePath $ziptideC -ArgumentList @('a', '-tzip', '-pTestPass123!', $encZip, $textFile))
+    $encZipOut = Join-Path $workDir 'out-enc-zip-prefer'
+    [void](Invoke-ProcessChecked -FilePath $ziptideC -ArgumentList @('x', '-pTestPass123!', $encZip, "-o$encZipOut", '-y'))
+    if ((Get-FileHash -LiteralPath (Join-Path $encZipOut 'hello.txt') -Algorithm SHA256).Hash -ne $expectedHashes['hello.txt']) {
+        throw "RustParsersMode=Prefer LPAC fallback failed for encrypted .zip!"
+    }
+    Write-Host "  [OK] RustParsersMode=Prefer seamlessly fell back to LPAC worker for encrypted .zip"
+
+    New-ItemProperty -LiteralPath $policyRegPath -Name 'RustParsersMode' -PropertyType DWord -Value 2 -Force | Out-Null
+    $strictEncRes = Invoke-ProcessChecked -FilePath $ziptideC -ArgumentList @('x', '-pTestPass123!', $encZip, "-o$(Join-Path $workDir 'out-enc-zip-strict')", '-y') -AllowNonZero
+    if ($strictEncRes.ExitCode -eq 0) {
+        throw "RustParsersMode=StrictOnly FAILED to reject legacy encrypted .zip fallback!"
+    }
+    Write-Host "  [OK] RustParsersMode=StrictOnly failed closed on encrypted .zip fallback"
+
+    # Standard unencrypted .zip still succeeds in StrictOnly pure-Rust mode
+    $strictOkOut = Join-Path $workDir 'out-zip-strict-ok'
+    [void](Invoke-ProcessChecked -FilePath $ziptideC -ArgumentList @('x', $zipPath, "-o$strictOkOut", '-y'))
+    Assert-HashesMatch -SourceDir $sampleDir -ExtractedDir $strictOkOut -ExpectedHashes $expectedHashes -Label 'RustParsersMode=StrictOnly .zip'
 
     # Clean up GPO policy before uninstall
     Remove-Item -LiteralPath $policyRegPath -Recurse -Force

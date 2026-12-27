@@ -41,6 +41,7 @@ namespace
     static MO_BOOL g_BlockSymlinksOnExtract = MO_FALSE;
     static MO_BOOL g_BlockAlternateDataStreamsOnExtract = MO_FALSE;
     static MO_UINT32 g_RiskPolicyMode = K7_BASE_RISK_POLICY_BLOCK_CRITICAL;
+    static MO_UINT32 g_RustParsersMode = K7_BASE_RUST_PARSERS_PREFER;
 
     static void ParseNewlineList(
         _In_opt_ MO_CONSTANT_STRING Lines,
@@ -320,6 +321,20 @@ EXTERN_C MO_RESULT MOAPI K7BaseInitializePolicies()
         }
     }
 
+    {
+        DWORD Value = 0;
+        if (::QueryDwordValue(
+            &Value,
+            PoliciesKeyHandle,
+            L"RustParsersMode"))
+        {
+            if (Value <= K7_BASE_RUST_PARSERS_STRICT_ONLY)
+            {
+                g_RustParsersMode = Value;
+            }
+        }
+    }
+
     ::RegCloseKey(PoliciesKeyHandle);
 
     return MO_RESULT_SUCCESS_OK;
@@ -403,6 +418,11 @@ EXTERN_C MO_BOOL MOAPI K7BaseGetBlockAlternateDataStreamsOnExtractPolicy()
 EXTERN_C MO_UINT32 MOAPI K7BaseGetRiskPolicyModePolicy()
 {
     return g_RiskPolicyMode;
+}
+
+EXTERN_C MO_UINT32 MOAPI K7BaseGetRustParsersModePolicy()
+{
+    return g_RustParsersMode;
 }
 
 EXTERN_C MO_UINT32 MOAPI K7BaseSerializePolicyListForWorker(

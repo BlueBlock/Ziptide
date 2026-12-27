@@ -9,6 +9,7 @@
       - WriteZoneIdExtract                 = 1    (REG_DWORD, propagate MOTW to all extracted files)
       - SandboxMode                        = 2    (REG_DWORD, Enforce LPAC/AppContainer isolation)
       - RiskPolicyMode                     = 2    (REG_DWORD, BlockSuspicious structural risk checks)
+      - RustParsersMode                    = 1    (REG_DWORD, Prefer pure-Rust parsers for zip/tar/gzip/zstd)
       - MaxWorkerMemoryMB                  = 1024 (REG_DWORD, 1 GB Job Object cap per worker)
       - MaxExtractionSizeMB                = 4096 (REG_DWORD, 4 GB cumulative extraction cap)
       - MaxExpansionRatio                  = 100  (REG_DWORD, 100:1 zip-bomb circuit breaker)
@@ -60,6 +61,7 @@ $baselineValueNames = @(
     'WriteZoneIdExtract',
     'SandboxMode',
     'RiskPolicyMode',
+    'RustParsersMode',
     'MaxWorkerMemoryMB',
     'MaxExtractionSizeMB',
     'MaxExpansionRatio',
@@ -88,6 +90,7 @@ function Show-ZiptidePolicyStatus {
         'WriteZoneIdExtract',
         'SandboxMode',
         'RiskPolicyMode',
+        'RustParsersMode',
         'MaxWorkerMemoryMB',
         'MaxExtractionSizeMB',
         'MaxExpansionRatio',
@@ -177,6 +180,7 @@ if ($PSCmdlet.ShouldProcess($policyKeyPath, 'Apply Ziptide High-Security Worksta
     New-ItemProperty -LiteralPath $policyKeyPath -Name 'WriteZoneIdExtract' -PropertyType DWord -Value 1 -Force | Out-Null
     New-ItemProperty -LiteralPath $policyKeyPath -Name 'SandboxMode' -PropertyType DWord -Value 2 -Force | Out-Null
     New-ItemProperty -LiteralPath $policyKeyPath -Name 'RiskPolicyMode' -PropertyType DWord -Value 2 -Force | Out-Null
+    New-ItemProperty -LiteralPath $policyKeyPath -Name 'RustParsersMode' -PropertyType DWord -Value 1 -Force | Out-Null
     New-ItemProperty -LiteralPath $policyKeyPath -Name 'MaxWorkerMemoryMB' -PropertyType DWord -Value 1024 -Force | Out-Null
     New-ItemProperty -LiteralPath $policyKeyPath -Name 'MaxExtractionSizeMB' -PropertyType DWord -Value 4096 -Force | Out-Null
     New-ItemProperty -LiteralPath $policyKeyPath -Name 'MaxExpansionRatio' -PropertyType DWord -Value 100 -Force | Out-Null

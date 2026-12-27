@@ -9,6 +9,7 @@ Windows Registry Editor Version 5.00
 ;   - WriteZoneIdExtract                 = 1    (propagate Mark-of-the-Web Zone.Identifier to all extracted files)
 ;   - SandboxMode                        = 2    (Enforce: require LPAC/AppContainer isolation, fail-closed)
 ;   - RiskPolicyMode                     = 2    (BlockSuspicious: block traversal, BiDi, collisions, double-ext lures, polyglots)
+;   - RustParsersMode                    = 1    (Prefer: pure-Rust parsers for zip/tar/gzip/zstd with LPAC fallback)
 ;   - MaxWorkerMemoryMB                  = 1024 (1 GB Job Object memory cap per sandbox worker)
 ;   - MaxExtractionSizeMB                = 4096 (4 GB cumulative extraction cap)
 ;   - MaxExpansionRatio                  = 100  (100:1 zip-bomb circuit breaker with 1 MB floor)
@@ -23,6 +24,7 @@ Windows Registry Editor Version 5.00
 "WriteZoneIdExtract"=dword:00000001
 "SandboxMode"=dword:00000002
 "RiskPolicyMode"=dword:00000002
+"RustParsersMode"=dword:00000001
 "MaxWorkerMemoryMB"=dword:00000400
 "MaxExtractionSizeMB"=dword:00001000
 "MaxExpansionRatio"=dword:00000064

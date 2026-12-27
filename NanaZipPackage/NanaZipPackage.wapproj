@@ -34,6 +34,13 @@
     <PRIResource Include="Strings\**\*">
       <Link>Strings\%(RecursiveDir)%(FileName)%(Extension)</Link>
     </PRIResource>
+    <!-- Pure-Rust Memory-Safe Codecs (built via cargo prior to MSIX packaging) -->
+    <Content Include="..\Output\Binaries\$(Configuration)\$(Platform)\Ziptide.RustCodecs.dll"
+             Condition="Exists('..\Output\Binaries\$(Configuration)\$(Platform)\Ziptide.RustCodecs.dll')">
+      <DeploymentContent>true</DeploymentContent>
+      <Link>Ziptide.RustCodecs.dll</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\K7Base\K7Base.vcxproj">
