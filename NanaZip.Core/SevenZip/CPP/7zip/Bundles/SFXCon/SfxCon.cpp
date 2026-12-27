@@ -51,8 +51,8 @@ extern CStdOutStream *g_StdStream;
 //static const char * const kCopyrightString =
 //"\n7-Zip SFX " MY_VERSION_CPU " : " MY_COPYRIGHT_DATE "\n";
 static const char* const kCopyrightString =
-"\nNanaZip SFX " MILE_PROJECT_VERSION_UTF8_STRING " (" MY_CPU_NAME ")"
-" : " "(c) M2-Team and Contributors. All rights reserved." "\n";
+"\nZiptide SFX " MILE_PROJECT_VERSION_UTF8_STRING " (" MY_CPU_NAME ")"
+" : " "(c) BlueBlock. Based on NanaZip and 7-Zip." "\n";
 // **************** NanaZip Modification End ****************
 
 static const int kNumSwitches = 6;
@@ -126,7 +126,7 @@ static const char * const kUniversalWildcard = "*";
 static const char * const kHelpString =
     // **************** NanaZip Modification Start ****************
     //"\nUsage: 7zSFX [<command>] [<switches>...] [<file_name>...]\n"
-    "\nUsage: NanaZip.Core.Console [<command>] [<switches>...] [<file_name>...]\n"
+    "\nUsage: ZiptideSFX [<command>] [<switches>...] [<file_name>...]\n"
     // **************** NanaZip Modification End ****************
     "\n"
     "<Commands>\n"

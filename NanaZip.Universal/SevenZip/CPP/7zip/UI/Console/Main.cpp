@@ -139,7 +139,7 @@ static const char * const kCopyrightString = "\nZiptide"
 static const char * const kHelpString =
     // **************** NanaZip Modification Start ****************
     // "Usage: 7z"
-    "Usage: NanaZipC"
+    "Usage: ZiptideC"
     // **************** NanaZip Modification End ****************
     PROG_POSTFIX
     " <command> [<switches>...] <archive_name> [<file_names>...] [@listfile]\n"
@@ -222,7 +222,7 @@ static const char * const kEverythingIsOk = "Everything is Ok";
 static const char * const kUserErrorMessage = "Incorrect command line";
 // **************** NanaZip Modification Start ****************
 //static const char* const kNoFormats = "7-Zip cannot find the code that works with archives.";
-static const char* const kNoFormats = "NanaZip cannot find the code that works with archives.";
+static const char* const kNoFormats = "Ziptide cannot find the code that works with archives.";
 // **************** NanaZip Modification End ****************
 static const char * const kUnsupportedArcTypeMessage = "Unsupported archive type";
 // static const char * const kUnsupportedUpdateArcType = "Can't create archive for that type";

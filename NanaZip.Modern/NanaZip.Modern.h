@@ -46,17 +46,7 @@ EXTERN_C HRESULT WINAPI K7ModernInitialize();
 EXTERN_C HRESULT WINAPI K7ModernUninitialize();
 
 /**
- * @brief Show the "Sponsor NanaZip" dialog.
- * @param ParentWindowHandle A handle to the owner window of the dialog to be
- *                           created. If this parameter is nullptr, the dialog
- *                           has no owner window.
- * @return The message loop exit code of the dialog.
- */
-EXTERN_C INT WINAPI K7ModernShowSponsorDialog(
-    _In_opt_ HWND ParentWindowHandle);
-
-/**
- * @brief Show the "About NanaZip" dialog.
+ * @brief Show the "About Ziptide" dialog.
  * @param ParentWindowHandle A handle to the owner window of the dialog to be
  *                           created. If this parameter is nullptr, the dialog
  *                           has no owner window.

@@ -1087,7 +1087,7 @@ bool CProgressDialog::ModernExternalCloseMessage()
             Title = std::wstring(this->_title.Ptr(), this->_title.Len());
             if (Title.empty())
             {
-                Title = L"NanaZip";
+                Title = L"Ziptide";
             }
         }
 
@@ -1310,7 +1310,7 @@ INT_PTR CProgressDialog::Create(const UString &title, NWindows::CThread &thread,
   {
     // **************** NanaZip Modification Start ****************
     //MessageBoxW(wndParent, L"Progress Error", L"7-Zip", MB_ICONERROR);
-    MessageBoxW(wndParent, L"Progress Error", L"NanaZip", MB_ICONERROR);
+    MessageBoxW(wndParent, L"Progress Error", L"Ziptide", MB_ICONERROR);
     // **************** NanaZip Modification End ****************
   }
   return res;
@@ -1349,7 +1349,7 @@ bool CProgressDialog::OnExternalCloseMessage()
     /*if (fm.ErrorMessage.Title.IsEmpty())
       fm.ErrorMessage.Title = "7-Zip";*/
     if (fm.ErrorMessage.Title.IsEmpty())
-      fm.ErrorMessage.Title = "NanaZip";
+      fm.ErrorMessage.Title = "Ziptide";
     // **************** NanaZip Modification End ****************
     if (!g_DisableUserQuestions)
       MessageBoxW(*this, fm.ErrorMessage.Message, fm.ErrorMessage.Title, MB_ICONERROR);
@@ -1364,7 +1364,7 @@ bool CProgressDialog::OnExternalCloseMessage()
       /*if (fm.OkMessage.Title.IsEmpty())
         fm.OkMessage.Title = "7-Zip";*/
       if (fm.OkMessage.Title.IsEmpty())
-        fm.OkMessage.Title = "NanaZip";
+        fm.OkMessage.Title = "Ziptide";
       // **************** NanaZip Modification End ****************
       if (!g_DisableUserQuestions)
         MessageBoxW(*this, fm.OkMessage.Message, fm.OkMessage.Title, MB_OK);

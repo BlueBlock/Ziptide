@@ -16,7 +16,6 @@
 #include <Mile.Xaml.h>
 
 #include "App.h"
-#include "SponsorPage.h"
 #include "AboutPage.h"
 #include "InformationPage.h"
 #include "ProgressPage.h"
@@ -363,32 +362,6 @@ namespace
             ::GetPropW(WindowHandle, L"XamlWindowSource"));
         return XamlSource;
     }
-}
-
-EXTERN_C INT WINAPI K7ModernShowSponsorDialog(
-    _In_opt_ HWND ParentWindowHandle)
-{
-    HWND WindowHandle = ::K7ModernCreateXamlDialog(ParentWindowHandle);
-    if (!WindowHandle)
-    {
-        return -1;
-    }
-
-    using Interface =
-        winrt::NanaZip::Modern::SponsorPage;
-    using Implementation =
-        winrt::NanaZip::Modern::implementation::SponsorPage;
-
-    Interface Window = winrt::make<Implementation>(WindowHandle);
-
-    int Result = ::K7ModernShowXamlDialog(
-        WindowHandle,
-        460,
-        320,
-        winrt::get_abi(Window),
-        ParentWindowHandle);
-
-    return Result;
 }
 
 EXTERN_C INT WINAPI K7ModernShowAboutDialog(

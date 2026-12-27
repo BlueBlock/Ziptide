@@ -57,7 +57,7 @@ UString GetQuotedString(const UString &s)
 
 static void ErrorMessage(LPCWSTR message)
 {
-  MessageBoxW(g_HWND, message, L"NanaZip", MB_ICONERROR | MB_OK);
+  MessageBoxW(g_HWND, message, L"Ziptide", MB_ICONERROR | MB_OK);
 }
 
 static void ErrorMessageHRESULT(HRESULT res, LPCWSTR s = NULL)
@@ -76,8 +76,14 @@ static HRESULT Call7zGui(const UString &params,
     bool waitFinish,
     NSynchronization::CBaseEvent *event)
 {
-  UString imageName = fs2us(NWindows::NDLL::GetModuleDirPrefix());
-  imageName += k7zGui;
+  UString dir = fs2us(NWindows::NDLL::GetModuleDirPrefix());
+  UString imageName = dir;
+  imageName += L"ZiptideG.exe";
+  if (::GetFileAttributesW(imageName) == INVALID_FILE_ATTRIBUTES)
+  {
+    imageName = dir;
+    imageName += k7zGui;
+  }
 
   CProcess process;
   const WRes wres = process.Create(imageName, params, NULL); // curDir);

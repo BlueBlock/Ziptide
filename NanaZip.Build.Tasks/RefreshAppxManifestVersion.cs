@@ -16,9 +16,23 @@ namespace NanaZip.Build.Tasks
 
         public override bool Execute()
         {
+            if (FilePath is null || FilePath.Length == 0)
+            {
+                Log.LogError("FilePath is required.");
+                return false;
+            }
+
+            if (Version is null || Version.Length == 0)
+            {
+                Log.LogError("Version is required.");
+                return false;
+            }
+
+            string filePath = FilePath;
+
             XmlDocument Document = new XmlDocument();
             Document.PreserveWhitespace = true;
-            Document.Load(FilePath);
+            Document.Load(filePath);
 
             XmlNode? PackageNode = Document["Package"];
             if (PackageNode == null)
@@ -34,7 +48,7 @@ namespace NanaZip.Build.Tasks
                 return false;
             }
 
-            XmlAttribute? VersionAttribute = IdentityNode.Attributes["Version"];
+            XmlAttribute? VersionAttribute = IdentityNode.Attributes?["Version"];
             if (VersionAttribute == null)
             {
                 Log.LogError("Cannot find Version attribute in the manifest.");
@@ -42,8 +56,8 @@ namespace NanaZip.Build.Tasks
             }
 
             Text.SaveTextToFileAsUtf8WithBom(
-               FilePath,
-               File.ReadAllText(FilePath).Replace(
+               filePath,
+               File.ReadAllText(filePath).Replace(
                    string.Format(
                        " {0}=\"{1}\"",
                        VersionAttribute.Name,

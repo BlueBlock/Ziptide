@@ -12,7 +12,14 @@ namespace NanaZip.Build.Tasks
 
         public override bool Execute()
         {
-            string Content = File.ReadAllText(FilePath);
+            if (FilePath is null || FilePath.Length == 0)
+            {
+                Log.LogError("FilePath is required.");
+                return false;
+            }
+
+            string filePath = FilePath;
+            string Content = File.ReadAllText(filePath);
 
             string PreviousContent = string.Empty;
             {
@@ -46,8 +53,8 @@ namespace NanaZip.Build.Tasks
             }
 
             Text.SaveTextToFileAsUtf8WithBom(
-                FilePath,
-                File.ReadAllText(FilePath).Replace(
+                filePath,
+                File.ReadAllText(filePath).Replace(
                     PreviousContent,
                     NewContent));
 

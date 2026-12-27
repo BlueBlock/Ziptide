@@ -125,12 +125,4 @@
     <value>Περισσότερα</value>
     <comment>More</comment>
   </data>
-  <data name="SponsorButton.AcquireText" xml:space="preserve">
-    <value>Δωρεά στο NanaZip</value>
-    <comment>Sponsor NanaZip</comment>
-  </data>
-  <data name="SponsorButton.SponsoredText" xml:space="preserve">
-    <value>Εκτιμούμε τη χορηγία σας</value>
-    <comment>Appreciate your sponsorship</comment>
-  </data>
 </root>

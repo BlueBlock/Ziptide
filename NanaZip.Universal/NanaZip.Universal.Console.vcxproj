@@ -7,12 +7,12 @@
     <WindowsTargetPlatformMinVersion>10.0.19041.0</WindowsTargetPlatformMinVersion>
     <MileProjectManifestFile>NanaZip.Universal.Console.manifest</MileProjectManifestFile>
     <MileProjectUseProjectProperties>true</MileProjectUseProjectProperties>
-    <MileProjectCompanyName>M2-Team</MileProjectCompanyName>
-    <MileProjectFileDescription>NanaZip Command Line Interface (Console)</MileProjectFileDescription>
+    <MileProjectCompanyName>BlueBlock</MileProjectCompanyName>
+    <MileProjectFileDescription>Ziptide Command Line Interface (Console)</MileProjectFileDescription>
     <MileProjectInternalName>NanaZip.Universal.Console</MileProjectInternalName>
-    <MileProjectLegalCopyright>© M2-Team and Contributors. All rights reserved.</MileProjectLegalCopyright>
+    <MileProjectLegalCopyright>© BlueBlock, M2-Team, Igor Pavlov, and Contributors.</MileProjectLegalCopyright>
     <MileProjectOriginalFilename>NanaZip.Universal.Console.exe</MileProjectOriginalFilename>
-    <MileProjectProductName>NanaZip</MileProjectProductName>
+    <MileProjectProductName>Ziptide</MileProjectProductName>
     <MileWindowsHelpersNoCppWinRTHelpers>true</MileWindowsHelpersNoCppWinRTHelpers>
   </PropertyGroup>
   <Import Project="..\NanaZip.Project\NanaZip.Project.props" />

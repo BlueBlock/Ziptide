@@ -16,9 +16,23 @@ namespace NanaZip.Build.Tasks
 
         public override bool Execute()
         {
+            if (FilePath is null || FilePath.Length == 0)
+            {
+                Log.LogError("FilePath is required.");
+                return false;
+            }
+
+            if (BuildNumberDate is null || BuildNumberDate.Length == 0)
+            {
+                Log.LogError("BuildNumberDate is required.");
+                return false;
+            }
+
+            string filePath = FilePath;
+
             XmlDocument Document = new XmlDocument();
             Document.PreserveWhitespace = true;
-            Document.Load(FilePath);
+            Document.Load(filePath);
 
             XmlNode? ProjectNode = Document["Project"];
             if (ProjectNode == null)
@@ -46,8 +60,8 @@ namespace NanaZip.Build.Tasks
             }
 
             Text.SaveTextToFileAsUtf8WithBom(
-                FilePath,
-                File.ReadAllText(FilePath).Replace(
+                filePath,
+                File.ReadAllText(filePath).Replace(
                     string.Format(
                         "<{0}>{1}</{0}>",
                         NanaZipBuildNumberDateNode.Name,

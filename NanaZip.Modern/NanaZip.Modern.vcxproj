@@ -14,12 +14,12 @@
     <WindowsTargetPlatformMinVersion>10.0.19041.0</WindowsTargetPlatformMinVersion>
     <MileProjectEnableCppWinRTSupport>true</MileProjectEnableCppWinRTSupport>
     <MileProjectUseProjectProperties>true</MileProjectUseProjectProperties>
-    <MileProjectCompanyName>M2-Team</MileProjectCompanyName>
-    <MileProjectFileDescription>NanaZip Modern Experience</MileProjectFileDescription>
+    <MileProjectCompanyName>BlueBlock</MileProjectCompanyName>
+    <MileProjectFileDescription>Ziptide Modern Experience</MileProjectFileDescription>
     <MileProjectInternalName>NanaZip.Modern</MileProjectInternalName>
-    <MileProjectLegalCopyright>© M2-Team and Contributors. All rights reserved.</MileProjectLegalCopyright>
+    <MileProjectLegalCopyright>© BlueBlock, M2-Team, Igor Pavlov, and Contributors.</MileProjectLegalCopyright>
     <MileProjectOriginalFilename>NanaZip.Modern.dll</MileProjectOriginalFilename>
-    <MileProjectProductName>NanaZip</MileProjectProductName>
+    <MileProjectProductName>Ziptide</MileProjectProductName>
   </PropertyGroup>
   <Import Project="..\NanaZip.Project\NanaZip.Project.props" />
   <Import Sdk="Mile.Project.Configurations" Project="Mile.Project.Platform.x64.props" />
@@ -67,9 +67,6 @@
     <Page Include="ProgressPage.xaml">
       <SubType>Designer</SubType>
     </Page>
-    <Page Include="SponsorPage.xaml">
-      <SubType>Designer</SubType>
-    </Page>
     <Page Include="AboutPage.xaml">
       <SubType>Designer</SubType>
     </Page>
@@ -98,10 +95,6 @@
     </Midl>
     <Midl Include="ProgressPage.idl">
       <DependentUpon>ProgressPage.xaml</DependentUpon>
-      <SubType>Code</SubType>
-    </Midl>
-    <Midl Include="SponsorPage.idl">
-      <DependentUpon>SponsorPage.xaml</DependentUpon>
       <SubType>Code</SubType>
     </Midl>
     <Midl Include="AboutPage.idl">
@@ -142,10 +135,6 @@
       <DependentUpon>ProgressPage.xaml</DependentUpon>
       <SubType>Code</SubType>
     </ClInclude>
-    <ClInclude Include="SponsorPage.h">
-      <DependentUpon>SponsorPage.xaml</DependentUpon>
-      <SubType>Code</SubType>
-    </ClInclude>
     <ClInclude Include="AboutPage.h">
       <DependentUpon>AboutPage.xaml</DependentUpon>
       <SubType>Code</SubType>
@@ -178,10 +167,6 @@
     </ClCompile>
     <ClCompile Include="ProgressPage.cpp">
       <DependentUpon>ProgressPage.xaml</DependentUpon>
-      <SubType>Code</SubType>
-    </ClCompile>
-    <ClCompile Include="SponsorPage.cpp">
-      <DependentUpon>SponsorPage.xaml</DependentUpon>
       <SubType>Code</SubType>
     </ClCompile>
     <ClCompile Include="AboutPage.cpp">
@@ -250,17 +235,14 @@
     <PRIResource Include="Strings\de\CopyLocationPage.resw" />
     <PRIResource Include="Strings\de\MainWindowToolBarPage.resw" />
     <PRIResource Include="Strings\de\ProgressPage.resw" />
-    <PRIResource Include="Strings\de\SponsorPage.resw" />
     <PRIResource Include="Strings\el\Common.resw" />
     <PRIResource Include="Strings\el\CopyLocationPage.resw" />
     <PRIResource Include="Strings\el\MainWindowToolBarPage.resw" />
     <PRIResource Include="Strings\el\ProgressPage.resw" />
-    <PRIResource Include="Strings\el\SponsorPage.resw" />
     <PRIResource Include="Strings\en\Common.resw" />
     <PRIResource Include="Strings\en\CopyLocationPage.resw" />
     <PRIResource Include="Strings\en\MainWindowToolBarPage.resw" />
     <PRIResource Include="Strings\en\ProgressPage.resw" />
-    <PRIResource Include="Strings\en\SponsorPage.resw" />
     <PRIResource Include="Strings\eo\Common.resw" />
     <PRIResource Include="Strings\eo\CopyLocationPage.resw" />
     <PRIResource Include="Strings\eo\ProgressPage.resw" />
@@ -307,7 +289,6 @@
     <PRIResource Include="Strings\hu\CopyLocationPage.resw" />
     <PRIResource Include="Strings\hu\MainWindowToolBarPage.resw" />
     <PRIResource Include="Strings\hu\ProgressPage.resw" />
-    <PRIResource Include="Strings\hu\SponsorPage.resw" />
     <PRIResource Include="Strings\hy\Common.resw" />
     <PRIResource Include="Strings\hy\CopyLocationPage.resw" />
     <PRIResource Include="Strings\hy\ProgressPage.resw" />
@@ -321,7 +302,6 @@
     <PRIResource Include="Strings\it\CopyLocationPage.resw" />
     <PRIResource Include="Strings\it\MainWindowToolBarPage.resw" />
     <PRIResource Include="Strings\it\ProgressPage.resw" />
-    <PRIResource Include="Strings\it\SponsorPage.resw" />
     <PRIResource Include="Strings\ja\Common.resw" />
     <PRIResource Include="Strings\ja\CopyLocationPage.resw" />
     <PRIResource Include="Strings\ja\ProgressPage.resw" />
@@ -371,7 +351,6 @@
     <PRIResource Include="Strings\nl\CopyLocationPage.resw" />
     <PRIResource Include="Strings\nl\MainWindowToolBarPage.resw" />
     <PRIResource Include="Strings\nl\ProgressPage.resw" />
-    <PRIResource Include="Strings\nl\SponsorPage.resw" />
     <PRIResource Include="Strings\nn\Common.resw" />
     <PRIResource Include="Strings\nn\CopyLocationPage.resw" />
     <PRIResource Include="Strings\nn\ProgressPage.resw" />
@@ -382,7 +361,6 @@
     <PRIResource Include="Strings\pl\CopyLocationPage.resw" />
     <PRIResource Include="Strings\pl\MainWindowToolBarPage.resw" />
     <PRIResource Include="Strings\pl\ProgressPage.resw" />
-    <PRIResource Include="Strings\pl\SponsorPage.resw" />
     <PRIResource Include="Strings\ps\Common.resw" />
     <PRIResource Include="Strings\ps\CopyLocationPage.resw" />
     <PRIResource Include="Strings\ps\ProgressPage.resw" />
@@ -390,7 +368,6 @@
     <PRIResource Include="Strings\pt-br\CopyLocationPage.resw" />
     <PRIResource Include="Strings\pt-br\MainWindowToolBarPage.resw" />
     <PRIResource Include="Strings\pt-br\ProgressPage.resw" />
-    <PRIResource Include="Strings\pt-br\SponsorPage.resw" />
     <PRIResource Include="Strings\pt\Common.resw" />
     <PRIResource Include="Strings\pt\CopyLocationPage.resw" />
     <PRIResource Include="Strings\pt\ProgressPage.resw" />
@@ -413,7 +390,6 @@
     <PRIResource Include="Strings\sq\CopyLocationPage.resw" />
     <PRIResource Include="Strings\sq\MainWindowToolBarPage.resw" />
     <PRIResource Include="Strings\sq\ProgressPage.resw" />
-    <PRIResource Include="Strings\sq\SponsorPage.resw" />
     <PRIResource Include="Strings\sr-cyrl\Common.resw" />
     <PRIResource Include="Strings\sr-cyrl\CopyLocationPage.resw" />
     <PRIResource Include="Strings\sr-cyrl\ProgressPage.resw" />
@@ -466,7 +442,6 @@
     <PRIResource Include="Strings\zh-Hans\CopyLocationPage.resw" />
     <PRIResource Include="Strings\zh-Hans\MainWindowToolBarPage.resw" />
     <PRIResource Include="Strings\zh-Hans\ProgressPage.resw" />
-    <PRIResource Include="Strings\zh-Hans\SponsorPage.resw" />
     <PRIResource Include="Strings\zh-Hant\Common.resw" />
     <PRIResource Include="Strings\zh-Hant\CopyLocationPage.resw" />
     <PRIResource Include="Strings\zh-Hant\ProgressPage.resw" />

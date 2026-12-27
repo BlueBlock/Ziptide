@@ -146,31 +146,6 @@ EXTERN_C HRESULT WINAPI K7ModernUninitialize()
     return E_NOINTERFACE;
 }
 
-EXTERN_C INT WINAPI K7ModernShowSponsorDialog(
-    _In_opt_ HWND ParentWindowHandle)
-{
-    using ProcType = decltype(::K7ModernShowSponsorDialog)*;
-
-    static ProcType ProcAddress = reinterpret_cast<ProcType>([]() -> FARPROC
-    {
-        HMODULE ModuleHandle = ::GetNanaZipModernModuleHandle();
-        if (ModuleHandle)
-        {
-            return ::GetProcAddress(
-                ModuleHandle,
-                "K7ModernShowSponsorDialog");
-        }
-        return nullptr;
-    }());
-
-    if (ProcAddress)
-    {
-        return ProcAddress(ParentWindowHandle);
-    }
-
-    return -1;
-}
-
 EXTERN_C INT WINAPI K7ModernShowAboutDialog(
     _In_opt_ HWND ParentWindowHandle,
     _In_opt_ LPCWSTR ExtendedMessage)

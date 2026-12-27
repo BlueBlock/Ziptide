@@ -13,7 +13,7 @@ using namespace NWindows;
 using namespace NFile;
 
 /*
-static LPCTSTR const kLMBasePath = TEXT("Software\\NanaZip\\FM");
+static LPCTSTR const kLMBasePath = TEXT("Software\\BlueBlock\\Ziptide\\FM");
 
 static LPCTSTR const kPluginsKeyName = TEXT("Plugins");
 static LPCTSTR const kPluginsOpenClassIDValue = TEXT("CLSID");

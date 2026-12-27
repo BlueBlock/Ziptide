@@ -167,7 +167,13 @@ namespace
 
     static UString GetNanaZipPath()
     {
-        return fs2us(NWindows::NDLL::GetModuleDirPrefix()) + L"NanaZip.Modern.FileManager.exe";
+        UString Dir = fs2us(NWindows::NDLL::GetModuleDirPrefix());
+        UString ModernPath = Dir + L"NanaZip.Modern.FileManager.exe";
+        if (::GetFileAttributesW(ModernPath) != INVALID_FILE_ATTRIBUTES)
+        {
+            return ModernPath;
+        }
+        return Dir + L"Ziptide.exe";
     }
 }
 
@@ -1063,6 +1069,11 @@ namespace NanaZip::ShellExtension
 #pragma endregion
     };
 
+    // Dedicated COM CLSID for per-machine MSI ExplorerCommandHandler registration
+    // so MSI and MSIX (Stable / Preview) can coexist side-by-side cleanly.
+    static constexpr GUID kMsiClassFactoryClsid =
+        { 0xE7B3C914, 0x8D2A, 0x4F65, { 0xB1, 0xC8, 0x3E, 0x5A, 0x90, 0xD4, 0xF2, 0x17 } };
+
     struct DECLSPEC_UUID("4C8E1A53-2F9B-4D74-96E1-5A82C1D73B22")
         ClassFactory : public winrt::implements<
         ClassFactory, IClassFactory>
@@ -1130,7 +1141,8 @@ EXTERN_C HRESULT STDAPICALLTYPE DllGetClassObject(
         return E_NOINTERFACE;
     }
 
-    if (rclsid != __uuidof(NanaZip::ShellExtension::ClassFactory))
+    if (rclsid != __uuidof(NanaZip::ShellExtension::ClassFactory) &&
+        rclsid != NanaZip::ShellExtension::kMsiClassFactoryClsid)
     {
         return E_INVALIDARG;
     }

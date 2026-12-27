@@ -125,12 +125,4 @@
     <value>Továbbiak</value>
     <comment>More</comment>
   </data>
-	<data name="SponsorButton.AcquireText" xml:space="preserve">
-    <value>NanaZip támogatása</value>
-    <comment>Sponsor NanaZip</comment>
-  </data>
-	<data name="SponsorButton.SponsoredText" xml:space="preserve">
-    <value>Értékeljük szponzorálását</value>
-    <comment>Appreciate your sponsorship</comment>
-  </data>
 </root>

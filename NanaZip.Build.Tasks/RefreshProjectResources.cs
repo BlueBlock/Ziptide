@@ -73,6 +73,7 @@ namespace NanaZip.Build.Tasks
             @"{0}\NanaZip.Core\SevenZip\CPP\7zip\Bundles\SFXSetup\resource.rc",
             @"{0}\NanaZip.Core\SevenZip\CPP\7zip\Bundles\SFXWin\resource.rc",
             @"{0}\NanaZip.Universal\SevenZip\CPP\7zip\UI\GUI\resource.rc",
+            @"{0}\NanaZip.UI.Classic\SevenZip\CPP\7zip\UI\FileManager\resource.rc",
             @"{0}\NanaZip.UI.Modern\SevenZip\CPP\7zip\UI\FileManager\resource.rc",
             @"{0}\NanaZip.UI.Modern\NanaZip.ShellExtension.cpp",
             @"{0}\NanaZipPackage\Package.appxmanifest",
@@ -81,6 +82,12 @@ namespace NanaZip.Build.Tasks
 
         public override bool Execute()
         {
+            if (string.IsNullOrEmpty(RootPath))
+            {
+                Log.LogError("RootPath is required.");
+                return false;
+            }
+
             foreach (var FilePath in FileList)
             {
                 ReplaceFileContentViaStringList(

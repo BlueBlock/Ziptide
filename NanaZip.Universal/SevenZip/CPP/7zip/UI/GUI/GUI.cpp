@@ -101,7 +101,7 @@ static void ErrorMessage(LPCWSTR message)
   if (!g_DisableUserQuestions)
     // **************** NanaZip Modification Start ****************
     //MessageBoxW(NULL, message, L"7-Zip", MB_ICONERROR | MB_OK);
-    MessageBoxW(NULL, message, L"NanaZip", MB_ICONERROR | MB_OK);
+    MessageBoxW(NULL, message, L"Ziptide", MB_ICONERROR | MB_OK);
     // **************** NanaZip Modification End ****************
 }
 
@@ -153,7 +153,7 @@ static int Main2()
   {
     // **************** NanaZip Modification Start ****************
     //MessageBoxW(NULL, L"Specify command", L"7-Zip", 0);
-    MessageBoxW(NULL, L"Specify command", L"NanaZip", 0);
+    MessageBoxW(NULL, L"Specify command", L"Ziptide", 0);
     // **************** NanaZip Modification End ****************
     return 0;
   }
@@ -191,7 +191,7 @@ static int Main2()
       if (!g_DisableUserQuestions)
         // **************** NanaZip Modification Start ****************
         //MessageBoxW(NULL, s, L"7-Zip", MB_ICONERROR);
-        MessageBoxW(NULL, s, L"NanaZip", MB_ICONERROR);
+        MessageBoxW(NULL, s, L"Ziptide", MB_ICONERROR);
         // **************** NanaZip Modification End ****************
     }
   }
