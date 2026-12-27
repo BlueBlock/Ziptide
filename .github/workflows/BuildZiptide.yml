@@ -160,7 +160,8 @@ jobs:
             throw "No .msixbundle artifact found under Output\Binaries\AppPackages."
           }
           foreach ($bundle in $msixBundles) {
-            Copy-Item -LiteralPath $bundle.FullName -Destination 'Output\MSIX\' -Force
+            $bundleName = $bundle.Name -replace '^NanaZipPackage_', 'Ziptide_'
+            Copy-Item -LiteralPath $bundle.FullName -Destination (Join-Path 'Output\MSIX' $bundleName) -Force
           }
           Write-Host "Staged clean MSIX bundle(s): $((Get-ChildItem 'Output\MSIX' | Select-Object -ExpandProperty Name) -join ', ')"
 
@@ -230,9 +231,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Ziptide_MSI_Installers
-          path: |
-            Output/MSI/*.msi
-            Output/SHA256SUMS.txt
+          path: Output/MSI/*.msi
 
       - name: Upload Clean MSIX Bundle
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -309,11 +308,11 @@ jobs:
       - name: Run MSI Install, Functional, GPO & Uninstall E2E Suite
         shell: pwsh
         run: |
-          $x64Msi = Get-ChildItem -Path 'msi-artifacts' -Filter '*-x64.msi'
-          if (-not $x64Msi -or $x64Msi.Count -ne 1) {
+          $x64Msi = @(Get-ChildItem -Path 'msi-artifacts' -Recurse -Filter '*-x64.msi')
+          if ($x64Msi.Count -ne 1) {
             throw "Expected exactly one *-x64.msi in msi-artifacts, found: $(($x64Msi | Select-Object -ExpandProperty Name) -join ', ')"
           }
-          & .\scripts\Test-MsiE2E.ps1 -MsiPath $x64Msi.FullName
+          & .\scripts\Test-MsiE2E.ps1 -MsiPath $x64Msi[0].FullName
           if ($LASTEXITCODE -ne 0) {
             throw "MSI E2E test failed (exit code $LASTEXITCODE)."
           }
