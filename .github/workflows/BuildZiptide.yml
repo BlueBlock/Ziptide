@@ -29,8 +29,17 @@ permissions:
   contents: read
 
 jobs:
-  build:
+  build-arch:
+    name: build (${{ matrix.arch }})
     runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            msbuild_platform: x64
+          - arch: arm64
+            msbuild_platform: ARM64
     env:
       DOTNET_CLI_TELEMETRY_OPTOUT: 1
       POWERSHELL_TELEMETRY_OPTOUT: 1
@@ -52,138 +61,327 @@ jobs:
         shell: pwsh
         run: |
           dotnet build NanaZip.Build.Tasks/NanaZip.Build.Tasks.csproj -c Release
+          if ($LASTEXITCODE -ne 0) {
+            throw "Failed to build NanaZip.Build.Tasks from source (exit code $LASTEXITCODE)."
+          }
           if (-not (Test-Path 'NanaZip.Project/NanaZip.Build.Tasks.dll')) {
             throw "Expected source-built NanaZip.Project/NanaZip.Build.Tasks.dll not found."
           }
 
-      - name: Clear Local NuGet Cache
-        run: dotnet nuget locals all --clear
-
-      - name: Build All Ziptide Targets (x64 & ARM64, Release)
+      - name: Refresh Version & Channel Resources
         shell: pwsh
         run: |
           $isPreview = if ('${{ inputs.build_preview }}' -eq 'true') { 'true' } else { 'false' }
-          MSBuild -binaryLogger:Output\BuildAllTargets.binlog -m BuildAllTargets.proj `
-            /p:NanaZipBuildPreviewRelease=$isPreview `
-            /p:NanaZipBuildReleaseOnly=true `
-            /p:Configuration=Release
+          MSBuild BuildAllTargets.proj /t:RefreshVersion `
+            /p:NanaZipBuildPreviewRelease=$isPreview
+          if ($LASTEXITCODE -ne 0) {
+            throw "RefreshVersion target failed (exit code $LASTEXITCODE)."
+          }
 
-      - name: Run Zero-Network & Zero-Store Binary Hygiene Audit
+          $verProps = [xml](Get-Content 'NanaZip.Project\NanaZip.Project.Version.props')
+          $major = $verProps.Project.PropertyGroup.NanaZipMajorVersion
+          $minor = $verProps.Project.PropertyGroup.NanaZipMinorVersion
+          $buildDate = [datetime]::Parse($verProps.Project.PropertyGroup.NanaZipBuildNumberDate)
+          $days = [int]($buildDate - [datetime]::Parse('2026-01-01')).TotalDays
+
+          $appxVersion = "$major.$minor.$days.0"
+          if ($env:GITHUB_REF -match '^refs/tags/v(\d+\.\d+\.\d+)') {
+            $msiVersion = $Matches[1]
+          }
+          else {
+            $msiVersion = "$major.$minor.$days"
+          }
+
+          $outputPrefix = if ($isPreview -eq 'true') { "ZiptidePreview_$appxVersion" } else { "Ziptide_$appxVersion" }
+
+          New-Item -ItemType Directory -Path 'Output' -Force | Out-Null
+          [pscustomobject]@{
+            arch         = '${{ matrix.arch }}'
+            isPreview    = ($isPreview -eq 'true')
+            msiVersion   = $msiVersion
+            appxVersion  = $appxVersion
+            outputPrefix = $outputPrefix
+          } | ConvertTo-Json | Set-Content -Path 'Output\version-meta.json' -Encoding UTF8
+
+          "MSI_VERSION=$msiVersion" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "APPX_VERSION=$appxVersion" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          Write-Host "Resolved version metadata: MSI=$msiVersion, Appx=$appxVersion, Prefix=$outputPrefix"
+
+      - name: Clear Local NuGet Cache
+        run: dotnet nuget locals all --clear
+
+      - name: Build Ziptide Targets (${{ matrix.arch }}, Release)
         shell: pwsh
         run: |
-          $scanPaths = @(
-            'Output\Binaries\Root\Binaries\x64',
-            'Output\Binaries\Root\Binaries\arm64',
-            'Output\Binaries\Release\x64\NanaZip.exe',
-            'Output\Binaries\Release\arm64\NanaZip.exe'
-          )
-          foreach ($arch in @('x64', 'arm64')) {
-            $pkgShellExt = "Output\Binaries\Release\NanaZipPackage\$arch\NanaZip.ShellExtension.dll"
-            $relShellExt = "Output\Binaries\Release\$arch\NanaZip.ShellExtension.dll"
-            if (Test-Path $pkgShellExt) {
-              $scanPaths += $pkgShellExt
-            }
-            elseif (Test-Path $relShellExt) {
-              $scanPaths += $relShellExt
-            }
-            else {
-              throw "NanaZip.ShellExtension.dll not found for $arch in NanaZipPackage or Release output."
-            }
+          $isPreview = if ('${{ inputs.build_preview }}' -eq 'true') { 'true' } else { 'false' }
+          $arch = '${{ matrix.arch }}'
+          $platform = '${{ matrix.msbuild_platform }}'
 
-            $modernFm = "Output\Binaries\Release\NanaZipPackage\$arch\NanaZip.Modern.FileManager.exe"
-            if (Test-Path $modernFm) {
-              $scanPaths += $modernFm
+          MSBuild -m NanaZip.slnx /t:Restore /p:Configuration=Release /p:Platform=$platform /p:PreferredToolArchitecture=x64
+          if ($LASTEXITCODE -ne 0) { throw "Solution restore failed for $platform" }
+
+          if ($arch -ne 'x64') {
+            # ARM64 MSIX references x64 SFX stubs; ensure x64 restore assets exist.
+            MSBuild -m NanaZip.slnx /t:Restore /p:Configuration=Release /p:Platform=x64 /p:PreferredToolArchitecture=x64
+            if ($LASTEXITCODE -ne 0) { throw "Supplemental x64 restore failed for SFX stubs" }
+          }
+
+          MSBuild -m NanaZipPackage\NanaZipPackage.wapproj /t:Restore /p:Configuration=Release /p:Platform=$platform /p:PreferredToolArchitecture=x64
+          if ($LASTEXITCODE -ne 0) { throw "Package project restore failed for $platform" }
+
+          MSBuild -binaryLogger:Output\Build_$arch.binlog -m NanaZipPackage\NanaZipPackage.wapproj /t:Build `
+            /p:Configuration=Release `
+            /p:Platform=$platform `
+            /p:PreferredToolArchitecture=x64 `
+            /p:AppxBundle=Never `
+            /p:AppxBundlePlatforms=$arch `
+            /p:NanaZipBuildPreviewRelease=$isPreview
+          if ($LASTEXITCODE -ne 0) { throw "NanaZipPackage build failed for $platform" }
+
+          MSBuild -m NanaZip.slnx /t:UI\Classic\NanaZip `
+            /p:Configuration=Release `
+            /p:Platform=$platform `
+            /p:PreferredToolArchitecture=x64 `
+            /p:NanaZipBuildPreviewRelease=$isPreview
+          if ($LASTEXITCODE -ne 0) { throw "Classic UI build failed for $platform" }
+
+      - name: Stage Architecture Binaries, Symbols & MSIX (${{ matrix.arch }})
+        shell: pwsh
+        run: |
+          $arch = '${{ matrix.arch }}'
+          $pkgBinDir = "Output\Binaries\Release\NanaZipPackage\$arch"
+          $stageBin = "Output\Stage\Binaries\$arch"
+          $stageSym = "Output\Stage\Symbols\$arch"
+          $stageMsix = "Output\Stage\MSIX"
+
+          New-Item -ItemType Directory -Path $stageBin, $stageSym, $stageMsix -Force | Out-Null
+
+          $binaryFiles = @(
+            'K7Base.dll',
+            'K7User.dll',
+            'NanaZip.Codecs.dll',
+            'NanaZip.ZS.Codecs.dll',
+            'NanaZip.Core.dll',
+            'NanaZip.Core.Console.sfx',
+            'NanaZip.Core.Windows.sfx',
+            'NanaZip.Modern.dll',
+            'NanaZip.Universal.Console.exe',
+            'NanaZip.Universal.Windows.exe',
+            'Mile.Xaml.Styles.SunValley.xbf',
+            'resources.pri'
+          )
+          foreach ($f in $binaryFiles) {
+            $src = Join-Path $pkgBinDir $f
+            if (-not (Test-Path -LiteralPath $src)) {
+              throw "Expected binary missing: $src"
             }
+            Copy-Item -LiteralPath $src -Destination $stageBin -Force
+          }
+
+          $symbolFiles = @(
+            'K7Base.pdb',
+            'K7User.pdb',
+            'NanaZip.Codecs.pdb',
+            'NanaZip.ZS.Codecs.pdb',
+            'NanaZip.Core.pdb',
+            'NanaZip.Core.Console.pdb',
+            'NanaZip.Core.Windows.pdb',
+            'NanaZip.Modern.pdb',
+            'NanaZip.Universal.Console.pdb',
+            'NanaZip.Universal.Windows.pdb',
+            'NanaZip.Modern.FileManager.pdb',
+            'NanaZip.ShellExtension.pdb'
+          )
+          foreach ($f in $symbolFiles) {
+            $src = Join-Path $pkgBinDir $f
+            if (-not (Test-Path -LiteralPath $src)) {
+              throw "Expected symbol file missing: $src"
+            }
+            Copy-Item -LiteralPath $src -Destination $stageSym -Force
+          }
+
+          $msixFiles = @(Get-ChildItem -Path 'Output\Binaries\AppPackages' -Recurse -Filter '*.msix' -ErrorAction SilentlyContinue)
+          if ($msixFiles.Count -ne 1) {
+            throw "Expected exactly one .msix package for $arch, found: $($msixFiles.Count)"
+          }
+          $cleanMsixName = $msixFiles[0].Name -replace '^NanaZipPackage_', 'Ziptide_'
+          Copy-Item -LiteralPath $msixFiles[0].FullName -Destination (Join-Path $stageMsix $cleanMsixName) -Force
+          Write-Host "Staged clean single-arch MSIX: $cleanMsixName"
+
+      - name: Run Zero-Network & Zero-Store Binary Hygiene Audit (${{ matrix.arch }})
+        shell: pwsh
+        run: |
+          $arch = '${{ matrix.arch }}'
+          $scanPaths = @(
+            "Output\Stage\Binaries\$arch",
+            "Output\Binaries\Release\$arch\NanaZip.exe"
+          )
+
+          $pkgShellExt = "Output\Binaries\Release\NanaZipPackage\$arch\NanaZip.ShellExtension.dll"
+          $relShellExt = "Output\Binaries\Release\$arch\NanaZip.ShellExtension.dll"
+          if (Test-Path $pkgShellExt) {
+            $scanPaths += $pkgShellExt
+          }
+          elseif (Test-Path $relShellExt) {
+            $scanPaths += $relShellExt
+          }
+          else {
+            throw "NanaZip.ShellExtension.dll not found for $arch."
+          }
+
+          $modernFm = "Output\Binaries\Release\NanaZipPackage\$arch\NanaZip.Modern.FileManager.exe"
+          if (Test-Path $modernFm) {
+            $scanPaths += $modernFm
           }
 
           & .\scripts\Test-BinaryHygiene.ps1 -Paths $scanPaths
           if ($LASTEXITCODE -ne 0) {
-            throw "Binary hygiene audit failed (exit code $LASTEXITCODE)."
+            throw "Binary hygiene audit failed for $arch (exit code $LASTEXITCODE)."
           }
 
-      - name: Build Ziptide WiX v5 MSI Installers (x64 & ARM64)
+      - name: Build Ziptide WiX v5 MSI Installer (${{ matrix.arch }})
         shell: pwsh
         run: |
-          if ($env:GITHUB_REF -match '^refs/tags/v(\d+\.\d+\.\d+)') {
-            $msiVersion = $matches[1]
-          }
-          else {
-            $verProps = [xml](Get-Content 'NanaZip.Project\NanaZip.Project.Version.props')
-            $major = $verProps.Project.PropertyGroup.NanaZipMajorVersion
-            $minor = $verProps.Project.PropertyGroup.NanaZipMinorVersion
-            $buildDate = [datetime]::Parse($verProps.Project.PropertyGroup.NanaZipBuildNumberDate)
-            $days = [int]($buildDate - [datetime]::Parse('2026-01-01')).TotalDays
-            $msiVersion = "$major.$minor.$days"
-          }
-          Write-Host "Building Ziptide MSI version $msiVersion..."
-          "MSI_VERSION=$msiVersion" | Out-File -FilePath $env:GITHUB_ENV -Encoding UTF8 -Append
+          $arch = '${{ matrix.arch }}'
+          $msiVersion = $env:MSI_VERSION
+          Write-Host "Building Ziptide MSI version $msiVersion ($arch)..."
 
           New-Item -ItemType Directory -Path 'Output\MSI' -Force | Out-Null
 
-          foreach ($arch in @('x64', 'arm64')) {
-            $classicExe = (Resolve-Path "Output\Binaries\Release\$arch\NanaZip.exe").Path
-            $binDir = (Resolve-Path "Output\Binaries\Root\Binaries\$arch").Path
+          $classicExe = (Resolve-Path "Output\Binaries\Release\$arch\NanaZip.exe").Path
+          $binDir = (Resolve-Path "Output\Stage\Binaries\$arch").Path
 
-            $shellExtCandidates = @(
-              "Output\Binaries\Release\NanaZipPackage\$arch\NanaZip.ShellExtension.dll",
-              "Output\Binaries\Release\$arch\NanaZip.ShellExtension.dll"
-            )
-            $shellExtPath = $shellExtCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
-            if (-not $shellExtPath) {
-              throw "NanaZip.ShellExtension.dll not found for $arch."
-            }
-            $shellExtDll = (Resolve-Path $shellExtPath).Path
-            $outDir = (Join-Path (Resolve-Path 'Output\MSI').Path $arch) + '\'
-
-            dotnet build ZiptideInstaller\ZiptideInstaller.wixproj `
-              -c Release `
-              "-p:InstallerPlatform=$arch" `
-              "-p:ProductVersion=$msiVersion" `
-              "-p:BinariesDir=$binDir" `
-              "-p:ClassicExePath=$classicExe" `
-              "-p:ShellExtensionDllPath=$shellExtDll" `
-              "-p:OutputPath=$outDir"
-
-            if ($LASTEXITCODE -ne 0) {
-              throw "WiX MSI build failed for $arch"
-            }
-
-            Copy-Item -Path (Join-Path $outDir '*.msi') -Destination 'Output\MSI\' -Force
+          $pkgShellExt = "Output\Binaries\Release\NanaZipPackage\$arch\NanaZip.ShellExtension.dll"
+          $relShellExt = "Output\Binaries\Release\$arch\NanaZip.ShellExtension.dll"
+          $shellExtDll = if (Test-Path $pkgShellExt) {
+            (Resolve-Path $pkgShellExt).Path
+          }
+          elseif (Test-Path $relShellExt) {
+            (Resolve-Path $relShellExt).Path
+          }
+          else {
+            throw "NanaZip.ShellExtension.dll not found for $arch"
           }
 
-      - name: Stage Clean MSIX Bundles & Build GPO Policy Archive
+          $outDir = (Join-Path (Resolve-Path 'Output\MSI').Path $arch) + '\'
+
+          dotnet build ZiptideInstaller\ZiptideInstaller.wixproj `
+            -c Release `
+            "-p:InstallerPlatform=$arch" `
+            "-p:ProductVersion=$msiVersion" `
+            "-p:BinariesDir=$binDir" `
+            "-p:ClassicExePath=$classicExe" `
+            "-p:ShellExtensionDllPath=$shellExtDll" `
+            "-p:OutputPath=$outDir"
+
+          if ($LASTEXITCODE -ne 0) {
+            throw "WiX MSI build failed for $arch"
+          }
+
+          Copy-Item -Path (Join-Path $outDir '*.msi') -Destination 'Output\MSI\' -Force
+
+      - name: Upload Architecture Build Outputs (${{ matrix.arch }})
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Ziptide_Arch_${{ matrix.arch }}
+          path: |
+            Output/Stage
+            Output/MSI/*.msi
+            Output/version-meta.json
+
+      - name: Upload Build Binary Log (${{ matrix.arch }})
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: "!cancelled()"
+        with:
+          name: Ziptide_BuildBinaryLog_${{ matrix.arch }}
+          path: Output/Build_${{ matrix.arch }}.binlog
+
+  package:
+    name: package & scan
+    runs-on: windows-latest
+    needs: [ build-arch ]
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Download x64 Outputs
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: Ziptide_Arch_x64
+          path: arch-x64
+
+      - name: Download ARM64 Outputs
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: Ziptide_Arch_arm64
+          path: arch-arm64
+
+      - name: Assemble MSIX Bundle, Portable Binaries, Symbols & GPO Archive
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Path 'Output\MSIX' -Force | Out-Null
-          $msixBundles = Get-ChildItem -Path 'Output\Binaries\AppPackages' -Recurse -Filter '*.msixbundle' -ErrorAction SilentlyContinue
-          if (-not $msixBundles -or $msixBundles.Count -eq 0) {
-            throw "No .msixbundle artifact found under Output\Binaries\AppPackages."
-          }
-          foreach ($bundle in $msixBundles) {
-            $bundleName = $bundle.Name -replace '^NanaZipPackage_', 'Ziptide_'
-            Copy-Item -LiteralPath $bundle.FullName -Destination (Join-Path 'Output\MSIX' $bundleName) -Force
-          }
-          Write-Host "Staged clean MSIX bundle(s): $((Get-ChildItem 'Output\MSIX' | Select-Object -ExpandProperty Name) -join ', ')"
+          $meta = Get-Content -LiteralPath 'arch-x64\version-meta.json' -Raw | ConvertFrom-Json
+          $msiVersion = $meta.msiVersion
+          $appxVersion = $meta.appxVersion
+          $outputPrefix = $meta.outputPrefix
+          Write-Host "Packaging Ziptide release outputs: Prefix=$outputPrefix, MSI=$msiVersion, Appx=$appxVersion"
 
+          New-Item -ItemType Directory -Path 'Output\MSI', 'Output\MSIX', 'Output\MSIX_Stage', 'Output\Root\Binaries', 'Output\Root\Symbols' -Force | Out-Null
+
+          # 1. Stage MSIs
+          Copy-Item -Path 'arch-x64\MSI\*.msi' -Destination 'Output\MSI\' -Force
+          Copy-Item -Path 'arch-arm64\MSI\*.msi' -Destination 'Output\MSI\' -Force
+
+          # 2. Bundle x64 + ARM64 .msix into combined .msixbundle
+          Copy-Item -Path 'arch-x64\Stage\MSIX\*.msix' -Destination 'Output\MSIX_Stage\' -Force
+          Copy-Item -Path 'arch-arm64\Stage\MSIX\*.msix' -Destination 'Output\MSIX_Stage\' -Force
+
+          $makeappx = Get-ChildItem -Path "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\makeappx.exe" -ErrorAction SilentlyContinue |
+            Sort-Object FullName -Descending |
+            Select-Object -First 1 -ExpandProperty FullName
+          if ([string]::IsNullOrWhiteSpace($makeappx)) {
+            throw "makeappx.exe not found in Windows SDK."
+          }
+
+          $bundlePath = "Output\MSIX\${outputPrefix}_x64_arm64.msixbundle"
+          & $makeappx bundle /d (Resolve-Path 'Output\MSIX_Stage').Path /p $bundlePath /bv $appxVersion /o
+          if ($LASTEXITCODE -ne 0) {
+            throw "makeappx bundle failed (exit code $LASTEXITCODE)."
+          }
+          Write-Host "Created multi-arch MSIX bundle: $bundlePath"
+
+          # 3. Assemble Portable Binaries & Debug Symbols trees
+          Copy-Item -Path 'arch-x64\Stage\Binaries\x64' -Destination 'Output\Root\Binaries\x64' -Recurse -Force
+          Copy-Item -Path 'arch-arm64\Stage\Binaries\arm64' -Destination 'Output\Root\Binaries\arm64' -Recurse -Force
+          Copy-Item -Path 'arch-x64\Stage\Symbols\x64' -Destination 'Output\Root\Symbols\x64' -Recurse -Force
+          Copy-Item -Path 'arch-arm64\Stage\Symbols\arm64' -Destination 'Output\Root\Symbols\arm64' -Recurse -Force
+
+          $docMap = @{
+            'License.md'            = 'License.txt'
+            'ReadMe.md'             = 'ReadMe.txt'
+            'Documents\Policies.md' = 'Policies.txt'
+            'Documents\Privacy.md'  = 'Privacy.txt'
+            'CHANGELOG.md'          = 'CHANGELOG.txt'
+          }
+          foreach ($kv in $docMap.GetEnumerator()) {
+            Copy-Item -LiteralPath $kv.Key -Destination (Join-Path 'Output\Root\Binaries' $kv.Value) -Force
+          }
+          Copy-Item -LiteralPath 'License.md' -Destination 'Output\Root\Symbols\License.txt' -Force
+
+          $ziptideCli = (Resolve-Path 'Output\Root\Binaries\x64\NanaZip.Universal.Console.exe').Path
+          & $ziptideCli a -r "Output\${outputPrefix}_Binaries.zip" '.\Output\Root\Binaries\*.*'
+          if ($LASTEXITCODE -ne 0) { throw "Failed to pack portable binaries zip ($LASTEXITCODE)." }
+
+          & $ziptideCli a -r "Output\${outputPrefix}_DebugSymbols.zip" '.\Output\Root\Symbols\*.*'
+          if ($LASTEXITCODE -ne 0) { throw "Failed to pack debug symbols zip ($LASTEXITCODE)." }
+
+          # 4. Build Enterprise GPO Policy Definitions Archive
           $gpoStage = 'Output\GPO_Stage'
-          if (Test-Path $gpoStage) {
-            Remove-Item -LiteralPath $gpoStage -Recurse -Force
-          }
-          New-Item -ItemType Directory -Path (Join-Path $gpoStage 'PolicyDefinitions') -Force | Out-Null
+          New-Item -ItemType Directory -Path (Join-Path $gpoStage 'PolicyDefinitions'), (Join-Path $gpoStage 'packaging\windows'), (Join-Path $gpoStage 'scripts') -Force | Out-Null
           Copy-Item -Path 'Documents\PolicyDefinitions\*' -Destination (Join-Path $gpoStage 'PolicyDefinitions') -Recurse -Force
-
-          if (Test-Path 'packaging\windows') {
-            New-Item -ItemType Directory -Path (Join-Path $gpoStage 'packaging\windows') -Force | Out-Null
-            Copy-Item -Path 'packaging\windows\*' -Destination (Join-Path $gpoStage 'packaging\windows') -Recurse -Force
-          }
-
-          New-Item -ItemType Directory -Path (Join-Path $gpoStage 'scripts') -Force | Out-Null
+          Copy-Item -Path 'packaging\windows\*' -Destination (Join-Path $gpoStage 'packaging\windows') -Recurse -Force
           Copy-Item -LiteralPath 'scripts\Sign-ZiptideMsix.ps1' -Destination (Join-Path $gpoStage 'scripts\Sign-ZiptideMsix.ps1') -Force
 
-          $gpoZip = "Output\Ziptide_$($env:MSI_VERSION)_GPO_PolicyDefinitions.zip"
-          if (Test-Path $gpoZip) {
-            Remove-Item -LiteralPath $gpoZip -Force
-          }
+          $gpoZip = "Output\Ziptide_${msiVersion}_GPO_PolicyDefinitions.zip"
           Compress-Archive -Path (Join-Path $gpoStage '*') -DestinationPath $gpoZip -CompressionLevel Optimal
           Write-Host "Created GPO policy package: $gpoZip"
 
@@ -243,7 +441,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Ziptide_Portable_Binaries
-          path: Output/Binaries/Root/Binaries
+          path: Output/Root/Binaries
 
       - name: Upload Release Archives
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -263,16 +461,9 @@ jobs:
             Documents/PolicyDefinitions
             packaging/windows
 
-      - name: Upload Build Binary Log
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: "!cancelled()"
-        with:
-          name: Ziptide_BuildBinaryLog
-          path: Output/BuildAllTargets.binlog
-
   test-x64:
     runs-on: windows-latest
-    needs: [ build ]
+    needs: [ build-arch ]
     steps:
       - name: Checkout K7 Test Suite (Pinned)
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -280,37 +471,37 @@ jobs:
           repository: M2Team/K7Tests
           ref: 43e15fa4fb743f1b6fcb8bf510efc763bd9c564a # main (2026-12-18)
 
-      - name: Download Portable Binaries
+      - name: Download x64 Build Outputs
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: Ziptide_Portable_Binaries
-          path: Binaries
+          name: Ziptide_Arch_x64
+          path: arch-x64
 
       - name: Run Pester Archive & Codec Verification Suite
         shell: pwsh
         run: |
           Install-Module -Name Pester -Scope CurrentUser -MinimumVersion 5.0.0 -Force
-          .\run.ps1 -Program .\Binaries\x64\NanaZip.Universal.Console.exe -Verbosity Detailed
+          .\run.ps1 -Program .\arch-x64\Stage\Binaries\x64\NanaZip.Universal.Console.exe -Verbosity Detailed
 
   test-msi-x64:
     runs-on: windows-latest
-    needs: [ build ]
+    needs: [ build-arch ]
     steps:
       - name: Checkout Repository
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
-      - name: Download MSI Installers
+      - name: Download x64 Build Outputs
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: Ziptide_MSI_Installers
-          path: msi-artifacts
+          name: Ziptide_Arch_x64
+          path: arch-x64
 
       - name: Run MSI Install, Functional, GPO & Uninstall E2E Suite
         shell: pwsh
         run: |
-          $x64Msi = @(Get-ChildItem -Path 'msi-artifacts' -Recurse -Filter '*-x64.msi')
+          $x64Msi = @(Get-ChildItem -Path 'arch-x64' -Recurse -Filter '*-x64.msi')
           if ($x64Msi.Count -ne 1) {
-            throw "Expected exactly one *-x64.msi in msi-artifacts, found: $(($x64Msi | Select-Object -ExpandProperty Name) -join ', ')"
+            throw "Expected exactly one *-x64.msi in arch-x64, found: $(($x64Msi | Select-Object -ExpandProperty Name) -join ', ')"
           }
           & .\scripts\Test-MsiE2E.ps1 -MsiPath $x64Msi[0].FullName
           if ($LASTEXITCODE -ne 0) {
@@ -319,7 +510,7 @@ jobs:
 
   release:
     runs-on: ubuntu-latest
-    needs: [ build, test-x64, test-msi-x64 ]
+    needs: [ package, test-x64, test-msi-x64 ]
     if: startsWith(github.ref, 'refs/tags/v') || inputs.publish_release == true
     permissions:
       contents: write

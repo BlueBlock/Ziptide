@@ -18,8 +18,25 @@
 
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
 
+    <Property Id="OSBUILDNUMBER">
+      <RegistrySearch
+        Id="FindOsBuildNumber"
+        Root="HKLM"
+        Key="SOFTWARE\Microsoft\Windows NT\CurrentVersion"
+        Name="CurrentBuildNumber"
+        Type="raw"
+        Bitness="always64" />
+    </Property>
+
+    <InstallExecuteSequence>
+      <LaunchConditions After="AppSearch" />
+    </InstallExecuteSequence>
+    <InstallUISequence>
+      <LaunchConditions After="AppSearch" />
+    </InstallUISequence>
+
     <Launch
-      Condition="VersionNT64 AND (WindowsBuild &gt;= 19041)"
+      Condition="Installed OR (VersionNT64 AND (OSBUILDNUMBER &gt;= 19041))"
       Message="[ProductName] requires 64-bit Windows 10 version 2004 (Build 19041), Windows 11, or Windows Server 2022 or later." />
 
     <Icon Id="Ziptide.exe" SourceFile="$(var.IconPath)" />

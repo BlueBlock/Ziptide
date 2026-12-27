@@ -15,7 +15,7 @@ Report suspected vulnerabilities privately using GitHub Private Vulnerability Re
 - https://github.com/BlueBlock/Ziptide/security/advisories/new
 
 When reporting, please include:
-- The affected Ziptide version (`ZiptideC --version`) and package format (MSI, MSIX, or portable ZIP)
+- The affected Ziptide version (`ZiptideC i`) and package format (MSI, MSIX, or portable ZIP)
 - Your Windows version and architecture (`x64` or `arm64`)
 - Clear reproduction steps and, whenever possible, minimal Proof-of-Concept (PoC) archive files rather than generator scripts alone
 - Any suggested fix or root-cause notes if available
