@@ -409,6 +409,7 @@ try {
 
     Write-Host ""
     Write-Host "=== ALL ZIPTIDE MSI E2E CHECKS PASSED ===" -ForegroundColor Green
+    $global:LASTEXITCODE = 0
 }
 catch {
     Write-Host ""

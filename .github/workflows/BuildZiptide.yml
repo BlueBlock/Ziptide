@@ -504,7 +504,7 @@ jobs:
             throw "Expected exactly one *-x64.msi in arch-x64, found: $(($x64Msi | Select-Object -ExpandProperty Name) -join ', ')"
           }
           & .\scripts\Test-MsiE2E.ps1 -MsiPath $x64Msi[0].FullName
-          if ($LASTEXITCODE -ne 0) {
+          if ($null -ne $LASTEXITCODE -and $LASTEXITCODE -ne 0) {
             throw "MSI E2E test failed (exit code $LASTEXITCODE)."
           }
 
