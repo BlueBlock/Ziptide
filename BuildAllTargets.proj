@@ -41,7 +41,6 @@
   <PropertyGroup>
     <SolutionPath>$(MSBuildThisFileDirectory)NanaZip.slnx</SolutionPath>
     <PackageProjectPath>$(MSBuildThisFileDirectory)NanaZipPackage\NanaZipPackage.wapproj</PackageProjectPath>
-    <ExtensionInstallerProjectPath>$(MSBuildThisFileDirectory)NanaZip.ExtensionPackage\NanaZip.ExtensionPackage.Installer.proj</ExtensionInstallerProjectPath>
   </PropertyGroup>
   <ItemGroup>
     <SolutionProjectReference Condition="'$(NanaZipBuildReleaseOnly)' != 'true'" Include="$(SolutionPath)">
@@ -62,13 +61,10 @@
     <PackageProjectReference Include="$(PackageProjectPath)">
       <AdditionalProperties>Configuration=Release;Platform=x64</AdditionalProperties>
     </PackageProjectReference>
-    <ExtensionInstallerProjectReference Condition="'$(NanaZipBuildReleaseOnly)' != 'true'" Include="$(ExtensionInstallerProjectPath)">
-      <AdditionalProperties>Configuration=Release</AdditionalProperties>
-    </ExtensionInstallerProjectReference>
   </ItemGroup>
   <Target Name="Restore">
     <MSBuild
-      Projects="@(SolutionProjectReference);@(PackageProjectReference);@(ExtensionInstallerProjectReference)"
+      Projects="@(SolutionProjectReference);@(PackageProjectReference)"
       Targets="Restore"
       BuildInParallel="True"
       StopOnFirstFailure="True"
@@ -87,12 +83,6 @@
       BuildInParallel="True"
       StopOnFirstFailure="True"
       Properties="PreferredToolArchitecture=x64" />
-    <MSBuild
-      Condition="'@(ExtensionInstallerProjectReference)' != ''"
-      Projects="@(ExtensionInstallerProjectReference)"
-      Targets="Build"
-      BuildInParallel="True"
-      StopOnFirstFailure="True" />
   </Target>
   <Target Name="Packaging">
     <PropertyGroup>
@@ -107,10 +97,9 @@
     <ItemGroup>
       <DocumentFile Include="License.md" Packages="Binaries;Symbols" />
       <DocumentFile Include="ReadMe.md" Packages="Binaries" />
-      <DocumentFile Include="Documents\People.md" Packages="Binaries" />
       <DocumentFile Include="Documents\Policies.md" Packages="Binaries" />
-      <DocumentFile Include="Documents\ReleaseNotes.md" Packages="Binaries" />
-      <DocumentFile Include="Documents\ReleaseNotesPreview.md" Packages="Binaries" />
+      <DocumentFile Include="Documents\Privacy.md" Packages="Binaries" />
+      <DocumentFile Include="CHANGELOG.md" Packages="Binaries" />
     </ItemGroup>
     <ItemGroup>
       <BinaryFile Include="K7Base.dll" Symbol="true" />

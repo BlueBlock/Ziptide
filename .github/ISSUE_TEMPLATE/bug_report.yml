@@ -1,16 +1,16 @@
 name: Bug report
-description: Something isn't working as expected.
+description: Report a bug or unexpected behavior in Ziptide.
 labels: ["bug"]
 body:
   - type: checkboxes
     attributes:
       label: Prerequisite checks
-      description: These items are required before submitting the bug report.
+      description: Please confirm these items before submitting the bug report.
       options:
-      - label: My system fulfills [the minimum software requirements](https://github.com/M2Team/NanaZip?tab=readme-ov-file#system-requirements).
-        required: true
-      - label: I have downloaded NanaZip from an official source (GitHub, Microsoft Store, My Digital Life Forums, SourceForge, and Windows App Community)
-        required: true
+        - label: My system meets [the minimum system requirements](https://github.com/BlueBlock/Ziptide#system-requirements).
+          required: true
+        - label: I obtained Ziptide from an official [BlueBlock/Ziptide GitHub Release](https://github.com/BlueBlock/Ziptide/releases) or built it from source.
+          required: true
   - type: textarea
     attributes:
       label: Describe the issue
@@ -19,7 +19,7 @@ body:
   - type: textarea
     attributes:
       label: Reproduction steps
-      description: What steps did you take for this bug to happen?
+      description: What steps trigger this issue?
       placeholder: |
         1.
         2.
@@ -29,23 +29,35 @@ body:
   - type: textarea
     attributes:
       label: Expected behavior
-      description: What did you expect this feature to do?
+      description: What did you expect to happen?
+    validations:
+      required: true
+  - type: dropdown
+    attributes:
+      label: Installation type
+      description: How is Ziptide installed?
+      options:
+        - Windows Installer (.msi)
+        - Enterprise MSIX Bundle (.msixbundle)
+        - Portable ZIP
+        - Built from source
     validations:
       required: true
   - type: input
     attributes:
-      label: NanaZip veresion
-      description: What version of NanaZip are you using?
+      label: Ziptide version
+      description: Run `ZiptideC --version` or check About Ziptide.
+      placeholder: 1.0.x
     validations:
       required: true
   - type: input
     attributes:
-      label: Windows version
-      description: What version of Windows are you using?
-      placeholder: Windows 11, version 25H2; Windows 11 Insider build xxxxx
+      label: Windows version and architecture
+      description: Include OS version/build and CPU architecture (`x64` or `arm64`).
+      placeholder: Windows 11 24H2 (Build 26100), x64
     validations:
       required: true
   - type: textarea
     attributes:
       label: Additional context
-      description: Any other information related to this bug that you want to tell us.
+      description: Any relevant Group Policy settings (`HKLM\Software\Policies\BlueBlock\Ziptide`), logs, or screenshots.

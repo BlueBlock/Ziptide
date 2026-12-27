@@ -1,78 +1,65 @@
-﻿# NanaZip Policies
+﻿# Ziptide Enterprise Policies
 
-Starting with NanaZip 6.0, users can configure system‑wide policies under the
-Windows registry key `HKLM\Software\Policies\M2Team\NanaZip`.
+Administrators can configure system-wide Ziptide policies under the Windows registry key:
 
-These system-wide policies override user settings and are intended for use by
-system administrators to enforce specific configurations across multiple users
-or systems.
-
-You can enforce these policies on an entire domain using our
-[Group Policy Administrative Templates](PolicyDefinitions).
-
-Here are the currently provided policies and their descriptions.
-
-## Available policies since NanaZip 6.0
-
-### Allow dynamic code generation for all NanaZip components
-
-NanaZip disables dynamic code generation for its components by default in
-Release builds to reduce the risk of running potentially malicious code at
-runtime. However, some third‑party software that relies on dynamic code
-generation and injects code into NanaZip processes may require this feature
-to be enabled for compatibility.
-
-- Name: `AllowDynamicCodeGeneration`
-- Type: `REG_DWORD`
-- Value:
-  - `0`: Disabled (Default)
-  - `1`: Enabled
-
-### Allow child processes creation for all NanaZip components
-
-NanaZip blocks child process creation by default in its command line components
-and self‑extracting executables to reduce the risk of process abuse by malicious
-archives. However, some third‑party input method editors (IMEs) and assistive
-technologies (ATs) may require child process creation to function correctly. In
-such cases, this policy can be used to allow child process creation.
-
-- Name: `AllowChildProcessCreation`
-- Type: `REG_DWORD`
-- Value:
-  - `0`: Disabled (Default)
-  - `1`: Enabled
-
-### Archive handler restrictions
-
-These values control which archive handlers can be loaded by NanaZip.
-
-With this policy, you can significantly limit the attack surface of NanaZip by
-blocking the parsing of unusual archive formats.
-
-If AllowedHandlers is present, only the handlers specified in said list will be
-allowed.
-
-If BlockedHandlers is present, the handlers specified in said list will be
-blocked. BlockedHandlers takes precedence over AllowedHandlers; i.e. handlers
-specified in BlockedHandlers will still be blocked even if they're specified in
-AllowedHandlers.
-
-Note that when editing a `REG_MULTI_SZ` value in Registry Editor, each entry
-must be on its own line.
-
-- Name: `AllowedHandlers`
-- Type: `REG_MULTI_SZ`
-- Value: List of allowed archive handlers (case-sensitive).
-
-<!-- -->
-
-- Name: `BlockedHandlers`
-- Type: `REG_MULTI_SZ`
-- Value: List of blocked archive handlers (case-sensitive).
-
-Known archive handlers (as of NanaZip 6.0 Preview 2):
-
+```text
+HKLM\Software\Policies\BlueBlock\Ziptide
 ```
+
+System-wide policies override per-user settings (`HKCU\Software\BlueBlock\Ziptide`) and are enforced directly inside the core Ziptide runtime (`K7Base` / `NanaZip.Core`) across the File Manager, GUI progress window, CLI (`ZiptideC.exe`), and self-extracting modules.
+
+You can deploy these policies across an Active Directory domain using the included Group Policy Administrative Templates:
+- [PolicyDefinitions/Ziptide.admx](PolicyDefinitions/Ziptide.admx)
+- [PolicyDefinitions/en-US/Ziptide.adml](PolicyDefinitions/en-US/Ziptide.adml)
+
+For end-to-end AD GPO, Intune, and MSIX deployment instructions, see [EnterpriseDeployment.md](EnterpriseDeployment.md).
+
+## Hardened Workstation Baseline
+
+An opt-in **High-Security Workstation Baseline** is provided in `packaging/windows/` (see `packaging/windows/Hardened-Workstation-Baseline.reg`). It locks Mark-of-the-Web propagation to all extracted files (`WriteZoneIdExtract = 1`), keeps dynamic code generation and child-process creation disabled, and restricts `AllowedHandlers` to common archive formats (`7z`, `bzip2`, `Cab`, `gzip`, `tar`, `xz`, `zip`, `zstd`) — blocking exotic filesystem, firmware, and executable parsers (`PE`, `ELF`, `NTFS`, `VMDK`, `NSIS`, `CHM`, etc.) on non-developer endpoints.
+
+## Supported Policies
+
+### Allow dynamic code generation (`AllowDynamicCodeGeneration`)
+
+Ziptide disables dynamic code generation (Arbitrary Code Guard / ACG) for its components by default in Release builds to reduce the risk of executing dynamically generated malicious code at runtime. Some third-party endpoint or accessibility software that injects JIT-generated code into Ziptide processes may require enabling this policy for compatibility.
+
+- **Registry Value Name:** `AllowDynamicCodeGeneration`
+- **Type:** `REG_DWORD`
+- **Values:**
+  - `0`: Disabled (Default — dynamic code generation blocked)
+  - `1`: Enabled (dynamic code generation allowed)
+
+### Allow child process creation (`AllowChildProcessCreation`)
+
+Ziptide blocks child process creation by default in its command-line (`ZiptideC.exe`) and self-extracting (`*.sfx`) components to reduce process-abuse risk from malicious archives. Some third-party input method editors (IMEs) or assistive technologies (ATs) may require enabling this policy.
+
+- **Registry Value Name:** `AllowChildProcessCreation`
+- **Type:** `REG_DWORD`
+- **Values:**
+  - `0`: Disabled (Default — child process creation blocked)
+  - `1`: Enabled (child process creation allowed)
+
+### Archive handler restrictions (`AllowedHandlers` / `BlockedHandlers`)
+
+These values control which archive format handlers Ziptide is permitted to load. Restricting handlers significantly reduces attack surface by preventing unusual or unneeded container parsers from running on enterprise endpoints.
+
+- If `AllowedHandlers` is present, **only** the handlers listed in `AllowedHandlers` are permitted.
+- If `BlockedHandlers` is present, any handler listed in `BlockedHandlers` is blocked.
+- `BlockedHandlers` **takes precedence** over `AllowedHandlers` — a handler present in both lists remains blocked.
+
+When editing a `REG_MULTI_SZ` value in Registry Editor, place each handler name on its own line. Handler names are **case-sensitive**.
+
+- **Registry Value Name:** `AllowedHandlers`
+  - **Type:** `REG_MULTI_SZ`
+  - **Value:** Case-sensitive list of allowed archive handlers.
+- **Registry Value Name:** `BlockedHandlers`
+  - **Type:** `REG_MULTI_SZ`
+  - **Value:** Case-sensitive list of blocked archive handlers.
+
+Known archive handlers:
+
+```text
 .Electron Archive (asar), .NET Single File Application, 7z, APFS, APM, Ar, Arj,
 AVB, Base64, brotli, bzip2, Cab, Chm, COFF, Compound, Cpio, CramFS, Dmg, ELF,
 Ext, FAT, FLV, GPT, gzip, HFS, Hxs, IHex, Iso, littlefs, lizard, LP, LVM, lz4,
@@ -82,67 +69,42 @@ UEFIf, UFS, VDI, VHD, VHDX, VMDK, WebAssembly (WASM), wim, Xar, xz, Z, ZealFS,
 zip, zstd
 ```
 
-Run `NanaZipC --version` to see the full list of currently-enabled handlers.
+Run `ZiptideC i` to list the exact archive handlers currently enabled under the active policy on a workstation.
 
-### Codec restrictions
+### Codec restrictions (`AllowedCodecs` / `BlockedCodecs`)
 
-Similarly to archive handler restrictions, these values control which codecs can
-be loaded by NanaZip.
+These values control which compression/encryption codecs Ziptide is permitted to load.
 
-**Note:** Some single-codec archive formats (e.g. Brotli) may call their
-associated codecs without respecting codec restrictions. If you want to fully
-block a codec from being used, make sure that its associated formats are also
-blocked.
+> **Note:** Some single-codec archive formats (for example, `brotli`) may invoke their associated codec directly without going through codec registration checks. To completely block a codec, also block its corresponding archive handler in `BlockedHandlers` (or omit it from `AllowedHandlers`).
 
-- Name: `AllowedCodecs`
-- Type: `REG_MULTI_SZ`
-- Value: List of allowed codecs (case-sensitive).
+- If `AllowedCodecs` is present, **only** the listed codecs are permitted.
+- If `BlockedCodecs` is present, any listed codec is blocked.
+- `BlockedCodecs` **takes precedence** over `AllowedCodecs`.
 
-<!-- -->
+- **Registry Value Name:** `AllowedCodecs`
+  - **Type:** `REG_MULTI_SZ`
+  - **Value:** Case-sensitive list of allowed codecs.
+- **Registry Value Name:** `BlockedCodecs`
+  - **Type:** `REG_MULTI_SZ`
+  - **Value:** Case-sensitive list of blocked codecs.
 
-- Name: `BlockedCodecs`
-- Type: `REG_MULTI_SZ`
-- Value: List of blocked codecs (case-sensitive).
+Known codecs:
 
-Known codecs (as of NanaZip 6.0 Preview 2):
-
-```
+```text
 7zAES, AES256CBC, ARM, ARM64, ARMT, BCJ, BCJ2, BROTLI, BZip2, Copy, Deflate,
 Deflate64, Delta, FLZMA2, IA64, LIZARD, LZ4, LZ5, LZMA, LZMA2, PPC, PPMD, Rar1,
 Rar2, Rar3, Rar5, RISCV, SPARC, Swap2, Swap4, ZSTD
 ```
 
-Run `NanaZipC --version` to see the full list of currently-enabled codecs.
+Run `ZiptideC i` to list the exact codecs currently enabled under the active policy on a workstation.
 
-### Propagate Zone.Id stream
+### Propagate Zone.Identifier stream (`WriteZoneIdExtract`)
 
-This value controls Mark-of-the-Web (MOTW) propagation of archive files.
+Controls Mark-of-the-Web (MOTW) `Zone.Identifier` NTFS Alternate Data Stream propagation when extracting files from archives downloaded from the Internet or other untrusted zones.
 
-- Name: `WriteZoneIdExtract`
-- Type: `REG_DWORD`
-- Value:
-    - `0`: No
-    - `1`: Yes (all files)
-    - `2`: Only for unsafe extensions (does not support all nested archives)
-
-## Legacy Policies in NanaZip 6.0 Preview 1
-
-In NanaZip 6.0 Preview 1, system-wide policies should be set via creating
-Registry values in the key `HKLM\Software\NanaZip\Policies` instead.
-
-Here are the policies can be applied in NanaZip 6.0 Preview 1.
-
-- WriteZoneIdExtract
-
-Here are some policies only available in NanaZip 6.0 Preview 1.
-
-### Disable mitigations
-
-This value controls which security mitigations should not be applied by NanaZip.
-
-- Name: `DisableMitigations`
-- Type: `REG_DWORD`
-- Value:
-    - `0`: Don't disable mitigations
-    - `1`: Disable all mitigations
-    - Other values are reserved.
+- **Registry Value Name:** `WriteZoneIdExtract`
+- **Type:** `REG_DWORD`
+- **Values:**
+  - `0`: No — do not propagate `Zone.Identifier`
+  - `1`: Yes (all files) — propagate `Zone.Identifier` to all extracted files (recommended for enterprise baselines)
+  - `2`: Only for unsafe extensions (does not cover all nested archive scenarios)

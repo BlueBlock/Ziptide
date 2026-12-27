@@ -4,36 +4,53 @@
 
 ## Key Differences from Upstream NanaZip
 
-- **Zero Telemetry & Zero Store Network Calls:** Removed Microsoft Store Licensing API (`StoreContext`) checks, Sponsor Edition prompts, and all Store checkout code paths. Ziptide makes **no outbound network requests**.
+- **Zero Telemetry & Zero Store Network Calls:** Removed Microsoft Store Licensing API (`StoreContext`) checks, Sponsor Edition UI/prompts (`SponsorPage`), and all Store checkout code paths. Ziptide makes **no outbound network requests** (verified automatically in CI; see [Documents/Privacy.md](Documents/Privacy.md)).
 - **Independent Identity & Side-by-Side Safety:**
   - Distinct MSIX identity (`BlueBlock.Ziptide` / `BlueBlock.ZiptidePreview`) — never overwritten or auto-updated by Microsoft Store.
   - Distinct File Explorer Shell Extension COM CLSIDs — can coexist cleanly with NanaZip or 7-Zip.
-  - Dedicated Enterprise GPO policy namespace: `HKLM\Software\Policies\BlueBlock\Ziptide` (with [Ziptide.admx](Documents/PolicyDefinitions/Ziptide.admx) and [Ziptide.adml](Documents/PolicyDefinitions/en-US/Ziptide.adml)).
+  - Isolated per-user registry settings (`HKCU\Software\BlueBlock\Ziptide`) and dedicated Enterprise GPO policy namespace (`HKLM\Software\Policies\BlueBlock\Ziptide` with [Ziptide.admx](Documents/PolicyDefinitions/Ziptide.admx) and [Ziptide.adml](Documents/PolicyDefinitions/en-US/Ziptide.adml)).
 - **Original Artwork:** 100% original Ziptide icons (MIT-licensed; all upstream CC BY-ND 4.0 artwork removed).
 - **Build-From-Source Hygiene:** Removed the checked-in precompiled `NanaZip.Build.Tasks.dll` binary; all build tasks are compiled from source during CI before building native binaries.
-- **Native Enterprise MSI Installers (`x64` & `arm64`):** Built with WiX Toolset v5 (`ZiptideInstaller/`) for direct offline installs and Active Directory GPO Software Installation with zero certificate friction, plus unsigned MSIX bundles ready for internal AD CS code signing (`scripts/Sign-ZiptideMsix.ps1`).
-- **Security Mitigations Retained:** Keeps all hardened binary mitigations — Control Flow Guard (CFG), CET Shadow Stack, strict handle checks, disabled dynamic code generation, Mark-of-the-Web (MOTW) propagation, child-process blocking for CLI/SFX, and GPO handler/codec allow/block lists.
+- **Native Enterprise MSI Installers (`x64` & `arm64`):** Built with WiX Toolset v5 (`ZiptideInstaller/`) for direct offline installs and Active Directory GPO Software Installation with zero certificate friction, plus unsigned MSIX bundles with turnkey internal AD CS repacking & code signing (`scripts/Sign-ZiptideMsix.ps1`).
+- **Security Mitigations Retained:** Keeps all hardened binary mitigations — Control Flow Guard (CFG), CET Shadow Stack, strict handle checks, Arbitrary Code Guard (disabled dynamic code generation), Mark-of-the-Web (MOTW) propagation, child-process blocking for CLI/SFX, and GPO handler/codec allow/block lists.
+- **Ownership & Supply-Chain Stewardship:** Never quietly sold or handed off; official releases are CI-built with SHA-256 checksums, SLSA build provenance attestations, and SSH-signed commits/tags — see [Security.md#ownership--supply-chain-stewardship](Security.md#ownership--supply-chain-stewardship).
 
 ## Deployment Options
+
+See [Documents/EnterpriseDeployment.md](Documents/EnterpriseDeployment.md) for complete AD GPO, Intune, AD CS MSIX, and hardened baseline instructions.
 
 ### 1. Windows Installer `.msi` (Interactive, Silent, or AD GPO — Zero Cert Needed)
 - Double-click `Ziptide-<ver>-x64.msi` or `Ziptide-<ver>-arm64.msi`, or assign via **Active Directory GPO** (*Computer Configuration -> Policies -> Software Settings -> Software installation*).
 - Installs `Ziptide.exe` (File Manager), `ZiptideC.exe` (CLI), and `ZiptideG.exe` (GUI) to `C:\Program Files\Ziptide\` and registers `C:\Program Files\Ziptide` on the system `PATH`.
-
-### 2. Enterprise MSIX Bundle (Windows 11 Modern Explorer Context Menu)
-- Sign the `.msixbundle` artifact with your internal AD CS code-signing certificate (already trusted by domain-joined PCs) using:
+- Registers archive file associations and a cascading File Explorer `IExplorerCommand` context menu by default. Both can be opted out during silent enterprise deployments:
   ```powershell
-  ./scripts/Sign-ZiptideMsix.ps1 -MsixBundlePath .\Ziptide.msixbundle -Thumbprint <YOUR_ADCS_CERT_THUMBPRINT>
+  msiexec /i Ziptide-<ver>-x64.msi /qn REGISTER_FILE_ASSOCIATIONS=0 REGISTER_CONTEXT_MENU=0
   ```
-- Provision offline for all users with `DISM /Online /Add-ProvisionedAppxPackage /PackagePath:.\Ziptide.msixbundle /SkipLicense`.
 
-### 3. Group Policy (ADMX / ADML)
+### 2. Enterprise MSIX Bundle (Windows 11 Modern Top-Level Context Menu)
+- Repack and sign the `.msixbundle` artifact with your internal AD CS code-signing certificate (already trusted by domain-joined PCs) using `scripts/Sign-ZiptideMsix.ps1`. The script automatically extracts the bundle and inner `.msix` packages, patches `<Identity Publisher="..." />` to match your certificate's Subject DN, repacks, signs with SHA-256, and verifies the result:
+  ```powershell
+  ./scripts/Sign-ZiptideMsix.ps1 -MsixBundlePath .\Ziptide.msixbundle -Thumbprint <YOUR_ADCS_CERT_THUMBPRINT> -Verify
+  ```
+- Provision offline for all users with:
+  ```powershell
+  DISM /Online /Add-ProvisionedAppxPackage /PackagePath:.\Ziptide.msixbundle /SkipLicense
+  ```
+
+### 3. Group Policy (ADMX / ADML) & Hardened Baseline
 - Copy [Documents/PolicyDefinitions/Ziptide.admx](Documents/PolicyDefinitions/Ziptide.admx) and [Documents/PolicyDefinitions/en-US/Ziptide.adml](Documents/PolicyDefinitions/en-US/Ziptide.adml) to your AD Central Store (`\\<domain>\SYSVOL\<domain>\Policies\PolicyDefinitions`).
-- Policies are read from `HKLM\Software\Policies\BlueBlock\Ziptide`.
+- Policies are read from `HKLM\Software\Policies\BlueBlock\Ziptide`. See [Documents/Policies.md](Documents/Policies.md) for every supported policy and the opt-in Hardened Workstation Baseline in `packaging/windows/`.
 
 ## System Requirements
 - Windows 10 version 2004 (Build 19041) or later, Windows 11, or Windows Server 2022/2025
 - `x64` or `arm64`
+
+## Documentation
+- [CHANGELOG.md](CHANGELOG.md) — Release history
+- [Documents/EnterpriseDeployment.md](Documents/EnterpriseDeployment.md) — AD GPO, Intune, AD CS MSIX, and hardening guide
+- [Documents/Policies.md](Documents/Policies.md) — Group Policy & registry reference
+- [Documents/Privacy.md](Documents/Privacy.md) — Zero-telemetry privacy statement
+- [Security.md](Security.md) — Security policy, vulnerability reporting, and supply-chain stewardship
 
 ## Attribution & License
 Ziptide is openly and transparently derived from **NanaZip** (MIT License, copyright M2-Team and Contributors) and **7-Zip** (GNU LGPL / unRAR restriction / BSD 3-Clause, copyright Igor Pavlov). Ziptide modifications and original icons are licensed under the MIT License. See [License.md](License.md) for complete notices.
