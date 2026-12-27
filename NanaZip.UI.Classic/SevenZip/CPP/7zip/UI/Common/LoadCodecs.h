@@ -1,4 +1,4 @@
-﻿// LoadCodecs.h
+// LoadCodecs.h
 
 #ifndef __LOAD_CODECS_H
 #define __LOAD_CODECS_H
@@ -345,10 +345,7 @@ public:
   HRESULT LoadDll(const FString &path, bool needCheckDll, bool *loadedOK = NULL);
   HRESULT LoadDllsFromFolder(const FString &folderPrefix);
 
-  HRESULT CreateArchiveHandler(const CArcInfoEx &ai, bool outHandler, void **archive) const
-  {
-    return Libs[(unsigned)ai.LibIndex].CreateObject(&ai.ClassID, outHandler ? &IID_IOutArchive : &IID_IInArchive, (void **)archive);
-  }
+  HRESULT CreateArchiveHandler(const CArcInfoEx &ai, bool outHandler, void **archive) const;
   
   #endif
 

@@ -112,6 +112,8 @@
       <BinaryFile Include="NanaZip.Modern.dll" Symbol="true" />
       <BinaryFile Include="NanaZip.Universal.Console.exe" Symbol="true" />
       <BinaryFile Include="NanaZip.Universal.Windows.exe" Symbol="true" />
+      <BinaryFile Include="Ziptide.Sandbox.Broker.dll" Symbol="true" />
+      <BinaryFile Include="Ziptide.Sandbox.Worker.exe" Symbol="true" />
       <BinaryFile Include="Mile.Xaml.Styles.SunValley.xbf" />
       <BinaryFile Include="resources.pri" />
       <SymbolFile Include="NanaZip.Modern.FileManager.pdb" />

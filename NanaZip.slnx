@@ -30,6 +30,10 @@
     <Project Path="K7User/K7User.vcxproj" Id="f9bf062b-998f-45a4-8285-96e4a0d5ec00" />
     <Project Path="K7User/K7UserStatic.vcxproj" Id="0b7d00be-6890-453e-86a4-def68b5c22a4" />
   </Folder>
+  <Folder Name="/Core/Sandbox/">
+    <Project Path="Ziptide.Sandbox/Ziptide.Sandbox.Broker.vcxproj" Id="4e8b2d19-3c7a-4a51-9f12-6c5e8a1d3902" />
+    <Project Path="Ziptide.Sandbox/Ziptide.Sandbox.Worker.vcxproj" Id="7a4c9e21-6b3d-4f82-a1c5-9d3e8f2b6401" />
+  </Folder>
   <Folder Name="/UI/">
     <Project Path="NanaZip.Modern/NanaZip.Modern.vcxproj" Id="1ab11057-1f48-44d2-a913-c945bfc1aa93" />
     <Project Path="NanaZip.Universal/NanaZip.Universal.Console.vcxproj" Id="86e818b3-d657-4e03-9336-48ee242a79d1" />

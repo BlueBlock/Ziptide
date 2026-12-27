@@ -1,4 +1,4 @@
-﻿LIBRARY
+LIBRARY
 
 EXPORTS
 
@@ -19,6 +19,15 @@ K7BaseHashDuplicate
 K7BaseGetAllowedHandlerPolicy
 K7BaseGetAllowedCodecPolicy
 K7BaseGetWriteZoneIdExtractPolicy
+K7BaseGetSandboxModePolicy
+K7BaseGetMaxWorkerMemoryMBPolicy
+K7BaseGetMaxExtractionSizeMBPolicy
+K7BaseGetMaxExpansionRatioPolicy
+K7BaseGetBlockSymlinksOnExtractPolicy
+K7BaseGetBlockAlternateDataStreamsOnExtractPolicy
+K7BaseGetRiskPolicyModePolicy
+K7BaseSerializePolicyListForWorker
+K7BaseSetPolicyOverridesForWorker
 
 K7BaseDisableDynamicCodeGeneration
 K7BaseDisableChildProcessCreation

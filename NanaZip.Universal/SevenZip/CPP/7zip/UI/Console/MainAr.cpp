@@ -1,4 +1,4 @@
-﻿// MainAr.cpp
+// MainAr.cpp
 
 #include "StdAfx.h"
 
@@ -124,12 +124,15 @@ void NanaZipInitialize()
             << ::endl;
     }
 
-    if (MO_RESULT_SUCCESS_OK != ::K7BaseDisableChildProcessCreation())
+    if (K7_BASE_SANDBOX_MODE_DISABLED == ::K7BaseGetSandboxModePolicy())
     {
-        ::FlushStreams();
-        *g_ErrStream
-            << "K7BaseDisableChildProcessCreation Failed"
-            << ::endl;
+        if (MO_RESULT_SUCCESS_OK != ::K7BaseDisableChildProcessCreation())
+        {
+            ::FlushStreams();
+            *g_ErrStream
+                << "K7BaseDisableChildProcessCreation Failed"
+                << ::endl;
+        }
     }
 }
 // **************** NanaZip Modification End ****************

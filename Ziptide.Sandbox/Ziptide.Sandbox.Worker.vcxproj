@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{7A4C9E21-6B3D-4F82-A1C5-9D3E8F2B6401}</ProjectGuid>
+    <RootNamespace>Ziptide.Sandbox.Worker</RootNamespace>
+    <MileProjectType>WindowsApplication</MileProjectType>
+    <WindowsTargetPlatformMinVersion>10.0.19041.0</WindowsTargetPlatformMinVersion>
+    <MileProjectManifestFile>Ziptide.Sandbox.Worker.manifest</MileProjectManifestFile>
+    <MileProjectUseProjectProperties>true</MileProjectUseProjectProperties>
+    <MileProjectCompanyName>BlueBlock</MileProjectCompanyName>
+    <MileProjectFileDescription>Ziptide LPAC Sandbox Parser Worker</MileProjectFileDescription>
+    <MileProjectInternalName>Ziptide.Sandbox.Worker</MileProjectInternalName>
+    <MileProjectLegalCopyright>© BlueBlock, M2-Team, Igor Pavlov, and Contributors.</MileProjectLegalCopyright>
+    <MileProjectOriginalFilename>Ziptide.Sandbox.Worker.exe</MileProjectOriginalFilename>
+    <MileProjectProductName>Ziptide</MileProjectProductName>
+    <MileWindowsHelpersNoCppWinRTHelpers>true</MileWindowsHelpersNoCppWinRTHelpers>
+    <K7BaseDisableRedirector>true</K7BaseDisableRedirector>
+  </PropertyGroup>
+  <Import Project="..\NanaZip.Project\NanaZip.Project.props" />
+  <Import Sdk="Mile.Project.Configurations" Project="Mile.Project.Platform.x64.props" />
+  <Import Sdk="Mile.Project.Configurations" Project="Mile.Project.Platform.ARM64.props" />
+  <Import Sdk="Mile.Project.Configurations" Project="Mile.Project.Cpp.Default.props" />
+  <Import Sdk="Mile.Project.Configurations" Project="Mile.Project.Cpp.props" />
+  <Import Project="..\NanaZip.Project\NanaZip.Project.Runtime.props" />
+  <Import Project="..\K7Base\K7Base.props" />
+  <Import Project="..\NanaZip.Specification\NanaZip.Specification.props" />
+  <ItemDefinitionGroup>
+    <Link>
+      <AdditionalDependencies>oleaut32.lib;ole32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <MinimumRequiredVersion>10.0</MinimumRequiredVersion>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <Manifest Include="Ziptide.Sandbox.Worker.manifest" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="Ziptide.Sandbox.Protocol.h" />
+    <ClInclude Include="Ziptide.Sandbox.SevenZipEx.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="Ziptide.Sandbox.Worker.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Mile.Windows.UniCrt">
+      <Version>1.2.410</Version>
+    </PackageReference>
+  </ItemGroup>
+  <Import Sdk="Mile.Project.Configurations" Project="Mile.Project.Cpp.targets" />
+</Project>

@@ -1,4 +1,4 @@
-﻿/*
+/*
  * PROJECT:    NanaZip Platform Base Library (K7Base)
  * FILE:       K7BasePolicies.cpp
  * PURPOSE:    Implementation for NanaZip Platform Base Policies Interfaces
@@ -13,6 +13,7 @@
 
 #include <Mile.Helpers.CppBase.h>
 
+#include <cstring>
 #include <set>
 #include <string>
 
@@ -32,6 +33,45 @@ namespace
     static std::set<std::string> g_BlockedCodecs;
     // MO_UINT32_MAX is undefined
     static MO_UINT32 g_WriteZoneIdExtract = MO_UINT32_MAX;
+    // Ziptide sandbox & extraction safety policies
+    static MO_UINT32 g_SandboxMode = K7_BASE_SANDBOX_MODE_AUTO;
+    static MO_UINT32 g_MaxWorkerMemoryMB = 0;
+    static MO_UINT32 g_MaxExtractionSizeMB = 0;
+    static MO_UINT32 g_MaxExpansionRatio = 0;
+    static MO_BOOL g_BlockSymlinksOnExtract = MO_FALSE;
+    static MO_BOOL g_BlockAlternateDataStreamsOnExtract = MO_FALSE;
+    static MO_UINT32 g_RiskPolicyMode = K7_BASE_RISK_POLICY_BLOCK_CRITICAL;
+
+    static void ParseNewlineList(
+        _In_opt_ MO_CONSTANT_STRING Lines,
+        _Inout_ std::set<std::string>& Target)
+    {
+        Target.clear();
+        if (!Lines || !*Lines)
+        {
+            return;
+        }
+        std::string Source(Lines);
+        std::size_t Start = 0;
+        while (Start < Source.size())
+        {
+            std::size_t End = Source.find('\n', Start);
+            if (End == std::string::npos)
+            {
+                End = Source.size();
+            }
+            std::string Item = Source.substr(Start, End - Start);
+            if (!Item.empty() && Item.back() == '\r')
+            {
+                Item.pop_back();
+            }
+            if (!Item.empty())
+            {
+                Target.insert(std::move(Item));
+            }
+            Start = End + 1;
+        }
+    }
 
     static bool QueryDwordValue(
         _Out_ PDWORD Value,
@@ -197,6 +237,89 @@ EXTERN_C MO_RESULT MOAPI K7BaseInitializePolicies()
         }
     }
 
+    {
+        DWORD Value = 0;
+        if (::QueryDwordValue(
+            &Value,
+            PoliciesKeyHandle,
+            L"SandboxMode"))
+        {
+            if (Value <= K7_BASE_SANDBOX_MODE_ENFORCE)
+            {
+                g_SandboxMode = Value;
+            }
+        }
+    }
+
+    {
+        DWORD Value = 0;
+        if (::QueryDwordValue(
+            &Value,
+            PoliciesKeyHandle,
+            L"MaxWorkerMemoryMB"))
+        {
+            g_MaxWorkerMemoryMB = Value;
+        }
+    }
+
+    {
+        DWORD Value = 0;
+        if (::QueryDwordValue(
+            &Value,
+            PoliciesKeyHandle,
+            L"MaxExtractionSizeMB"))
+        {
+            g_MaxExtractionSizeMB = Value;
+        }
+    }
+
+    {
+        DWORD Value = 0;
+        if (::QueryDwordValue(
+            &Value,
+            PoliciesKeyHandle,
+            L"MaxExpansionRatio"))
+        {
+            g_MaxExpansionRatio = Value;
+        }
+    }
+
+    {
+        DWORD Value = 0;
+        if (::QueryDwordValue(
+            &Value,
+            PoliciesKeyHandle,
+            L"BlockSymlinksOnExtract"))
+        {
+            g_BlockSymlinksOnExtract = (Value != 0) ? MO_TRUE : MO_FALSE;
+        }
+    }
+
+    {
+        DWORD Value = 0;
+        if (::QueryDwordValue(
+            &Value,
+            PoliciesKeyHandle,
+            L"BlockAlternateDataStreamsOnExtract"))
+        {
+            g_BlockAlternateDataStreamsOnExtract = (Value != 0) ? MO_TRUE : MO_FALSE;
+        }
+    }
+
+    {
+        DWORD Value = 0;
+        if (::QueryDwordValue(
+            &Value,
+            PoliciesKeyHandle,
+            L"RiskPolicyMode"))
+        {
+            if (Value <= K7_BASE_RISK_POLICY_BLOCK_SUSPICIOUS)
+            {
+                g_RiskPolicyMode = Value;
+            }
+        }
+    }
+
     ::RegCloseKey(PoliciesKeyHandle);
 
     return MO_RESULT_SUCCESS_OK;
@@ -245,4 +368,94 @@ EXTERN_C MO_BOOL MOAPI K7BaseGetAllowedCodecPolicy(
 EXTERN_C MO_UINT32 MOAPI K7BaseGetWriteZoneIdExtractPolicy()
 {
     return g_WriteZoneIdExtract;
+}
+
+EXTERN_C MO_UINT32 MOAPI K7BaseGetSandboxModePolicy()
+{
+    return g_SandboxMode;
+}
+
+EXTERN_C MO_UINT32 MOAPI K7BaseGetMaxWorkerMemoryMBPolicy()
+{
+    return g_MaxWorkerMemoryMB;
+}
+
+EXTERN_C MO_UINT32 MOAPI K7BaseGetMaxExtractionSizeMBPolicy()
+{
+    return g_MaxExtractionSizeMB;
+}
+
+EXTERN_C MO_UINT32 MOAPI K7BaseGetMaxExpansionRatioPolicy()
+{
+    return g_MaxExpansionRatio;
+}
+
+EXTERN_C MO_BOOL MOAPI K7BaseGetBlockSymlinksOnExtractPolicy()
+{
+    return g_BlockSymlinksOnExtract;
+}
+
+EXTERN_C MO_BOOL MOAPI K7BaseGetBlockAlternateDataStreamsOnExtractPolicy()
+{
+    return g_BlockAlternateDataStreamsOnExtract;
+}
+
+EXTERN_C MO_UINT32 MOAPI K7BaseGetRiskPolicyModePolicy()
+{
+    return g_RiskPolicyMode;
+}
+
+EXTERN_C MO_UINT32 MOAPI K7BaseSerializePolicyListForWorker(
+    _In_ MO_UINT32 ListKind,
+    _Out_writes_opt_(BufferSize) MO_STRING Buffer,
+    _In_ MO_UINT32 BufferSize)
+{
+    const std::set<std::string>* Source = nullptr;
+    switch (ListKind)
+    {
+    case K7_BASE_POLICY_LIST_ALLOWED_HANDLERS:
+        Source = &g_AllowedHandlers;
+        break;
+    case K7_BASE_POLICY_LIST_BLOCKED_HANDLERS:
+        Source = &g_BlockedHandlers;
+        break;
+    case K7_BASE_POLICY_LIST_ALLOWED_CODECS:
+        Source = &g_AllowedCodecs;
+        break;
+    case K7_BASE_POLICY_LIST_BLOCKED_CODECS:
+        Source = &g_BlockedCodecs;
+        break;
+    default:
+        return 0;
+    }
+
+    std::string Serialized;
+    for (const auto& Entry : *Source)
+    {
+        if (!Serialized.empty())
+        {
+            Serialized.push_back('\n');
+        }
+        Serialized.append(Entry);
+    }
+
+    const MO_UINT32 Required = static_cast<MO_UINT32>(Serialized.size() + 1);
+    if (Buffer && BufferSize >= Required)
+    {
+        std::memcpy(Buffer, Serialized.c_str(), Required);
+    }
+    return Required;
+}
+
+EXTERN_C MO_RESULT MOAPI K7BaseSetPolicyOverridesForWorker(
+    _In_opt_ MO_CONSTANT_STRING AllowedHandlersLines,
+    _In_opt_ MO_CONSTANT_STRING BlockedHandlersLines,
+    _In_opt_ MO_CONSTANT_STRING AllowedCodecsLines,
+    _In_opt_ MO_CONSTANT_STRING BlockedCodecsLines)
+{
+    ::ParseNewlineList(AllowedHandlersLines, g_AllowedHandlers);
+    ::ParseNewlineList(BlockedHandlersLines, g_BlockedHandlers);
+    ::ParseNewlineList(AllowedCodecsLines, g_AllowedCodecs);
+    ::ParseNewlineList(BlockedCodecsLines, g_BlockedCodecs);
+    return MO_RESULT_SUCCESS_OK;
 }

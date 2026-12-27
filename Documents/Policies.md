@@ -1,4 +1,4 @@
-﻿# Ziptide Enterprise Policies
+# Ziptide Enterprise Policies
 
 Administrators can configure system-wide Ziptide policies under the Windows registry key:
 
@@ -16,7 +16,7 @@ For end-to-end AD GPO, Intune, and MSIX deployment instructions, see [Enterprise
 
 ## Hardened Workstation Baseline
 
-An opt-in **High-Security Workstation Baseline** is provided in `packaging/windows/` (see `packaging/windows/Hardened-Workstation-Baseline.reg`). It locks Mark-of-the-Web propagation to all extracted files (`WriteZoneIdExtract = 1`), keeps dynamic code generation and child-process creation disabled, and restricts `AllowedHandlers` to common archive formats (`7z`, `bzip2`, `Cab`, `gzip`, `tar`, `xz`, `zip`, `zstd`) — blocking exotic filesystem, firmware, and executable parsers (`PE`, `ELF`, `NTFS`, `VMDK`, `NSIS`, `CHM`, etc.) on non-developer endpoints.
+An opt-in **High-Security Workstation Baseline** is provided in `packaging/windows/` (see `packaging/windows/Hardened-Workstation-Baseline.reg` and `packaging/windows/Set-ZiptideHardenedBaseline.ps1`). It enforces fail-closed LPAC/AppContainer parser isolation (`SandboxMode = 2`), strict structural risk blocking (`RiskPolicyMode = 2`), Job Object RAM & zip-bomb circuit breakers (`MaxWorkerMemoryMB = 1024`, `MaxExtractionSizeMB = 4096`, `MaxExpansionRatio = 100`), symlink and NTFS Alternate Data Stream blocking (`BlockSymlinksOnExtract = 1`, `BlockAlternateDataStreamsOnExtract = 1`), mandatory Mark-of-the-Web propagation (`WriteZoneIdExtract = 1`), ACG and worker child-process prohibition, and restricts `AllowedHandlers` to common archive formats (`7z`, `brotli`, `bzip2`, `Cab`, `gzip`, `lz4`, `tar`, `xz`, `zip`, `zstd`) — blocking exotic filesystem, firmware, and executable parsers (`PE`, `ELF`, `NTFS`, `VMDK`, `NSIS`, `CHM`, `Rar`, etc.) on non-developer endpoints.
 
 ## Supported Policies
 
@@ -32,13 +32,75 @@ Ziptide disables dynamic code generation (Arbitrary Code Guard / ACG) for its co
 
 ### Allow child process creation (`AllowChildProcessCreation`)
 
-Ziptide blocks child process creation by default in its command-line (`ZiptideC.exe`) and self-extracting (`*.sfx`) components to reduce process-abuse risk from malicious archives. Some third-party input method editors (IMEs) or assistive technologies (ATs) may require enabling this policy.
+Ziptide blocks child process creation by default in its isolated LPAC sandbox workers, self-extracting (`*.sfx`) stubs, and (when `SandboxMode = 0`) in its command-line (`ZiptideC.exe`) and GUI (`ZiptideG.exe`) processes. When LPAC sandboxing is active (`SandboxMode = 1` or `2`), the trusted broker process spawns `Ziptide.Sandbox.Worker.exe` with `PROCESS_CREATION_MITIGATION_POLICY_CHILD_PROCESS_CREATION_ALWAYS_OFF` and a Job Object `ActiveProcessLimit = 1`, ensuring untrusted archive parsers can never launch child processes.
 
 - **Registry Value Name:** `AllowChildProcessCreation`
 - **Type:** `REG_DWORD`
 - **Values:**
   - `0`: Disabled (Default — child process creation blocked)
   - `1`: Enabled (child process creation allowed)
+
+### Archive parser LPAC sandbox isolation (`SandboxMode`)
+
+Controls whether Ziptide executes untrusted archive parsers (`NanaZip.Core.dll`, `NanaZip.Codecs.dll`, `NanaZip.ZS.Codecs.dll`) inside an isolated, zero-capability Windows **Low-Privilege AppContainer (LPAC)** worker process (`Ziptide.Sandbox.Worker.exe`) with Win32k system-call lockdown, Arbitrary Code Guard (ACG), no child process creation, no network access, and no direct filesystem access (archive bytes are streamed from the trusted broker over inherited anonymous pipes).
+
+- **Registry Value Name:** `SandboxMode`
+- **Type:** `REG_DWORD`
+- **Values:**
+  - `0`: Disabled — parse archives in-process (broker extraction safety gates and structural risk checks still apply).
+  - `1`: Auto (Default) — isolate parsing in LPAC (`S-1-15-2-2`) / AppContainer (`S-1-15-2-1`) whenever supported by the host environment, falling back gracefully to guarded in-process parsing if the OS denies container creation.
+  - `2`: Enforce — strictly fail-closed; refuse to open or extract archives if LPAC/AppContainer isolation cannot be established (recommended for hardened enterprise endpoints).
+
+### Structural archive risk analyzer (`RiskPolicyMode`)
+
+Controls Ziptide's in-broker structural risk analyzer, which inspects archive headers and item paths before any extracted bytes touch disk.
+
+- **Registry Value Name:** `RiskPolicyMode`
+- **Type:** `REG_DWORD`
+- **Values:**
+  - `0`: Off — disable structural risk checks.
+  - `1`: BlockCritical (Default) — blocks unambiguous exploit tricks: path traversal (`..` escaping root), absolute/drive/UNC/NT device paths, NUL/control characters, Windows reserved DOS device names (`CON`, `PRN`, `AUX`, `NUL`, `COM1`–`COM9`, `LPT1`–`LPT9`), and Unicode BiDi override spoofing (`U+202A`–`U+202E`, `U+2066`–`U+2069`).
+  - `2`: BlockSuspicious (Hardened Baseline) — enforces all `BlockCritical` checks plus blocks Windows case-insensitive / trailing-space / trailing-dot filename collisions (CVE-2023-38831 style), trailing-space/dot path obfuscation, double-extension launcher lures (e.g. `report.pdf.exe`, `invoice.docx.lnk`), and non-zero polyglot offsets (`kpidOffset > 0`) on pure archive formats (`zip`, `7z`, `tar`, `gzip`, `bzip2`, `xz`, `zstd`, `Rar`, `Rar5`).
+
+### Maximum sandbox worker memory (`MaxWorkerMemoryMB`)
+
+Sets a hard Windows Job Object `ProcessMemoryLimit` (in megabytes) on each LPAC sandbox worker process to neutralize allocation-bomb archives.
+
+- **Registry Value Name:** `MaxWorkerMemoryMB`
+- **Type:** `REG_DWORD`
+- **Values:** `0` = unlimited (Default); e.g. `1024` = 1 GB cap (Hardened Baseline).
+
+### Maximum cumulative extraction output size (`MaxExtractionSizeMB`)
+
+Sets a hard broker-enforced limit (in megabytes) on cumulative bytes written during a single extraction operation. Exceeding the limit immediately terminates the worker Job Object and aborts extraction with `E_ACCESSDENIED`.
+
+- **Registry Value Name:** `MaxExtractionSizeMB`
+- **Type:** `REG_DWORD`
+- **Values:** `0` = unlimited (Default); e.g. `4096` = 4 GB cap (Hardened Baseline).
+
+### Maximum extraction expansion ratio (`MaxExpansionRatio`)
+
+Sets a broker-enforced zip-bomb circuit breaker computed as `totalExtractedBytes / max(archiveInputBytes, 1 MB)`. Using a 1 MB floor avoids false positives on tiny benign text files while catching real zip bombs immediately and terminating the worker Job Object.
+
+- **Registry Value Name:** `MaxExpansionRatio`
+- **Type:** `REG_DWORD`
+- **Values:** `0` = unlimited (Default); e.g. `100` = 100:1 cap (Hardened Baseline).
+
+### Block symbolic links, hard links, and reparse points (`BlockSymlinksOnExtract`)
+
+When enabled, the broker rejects extraction of any archive entry that carries a symbolic link (`kpidSymLink`), hard link (`kpidHardLink`), NT reparse point (`kpidNtReparse`), or POSIX symlink mode bits.
+
+- **Registry Value Name:** `BlockSymlinksOnExtract`
+- **Type:** `REG_DWORD`
+- **Values:** `0` = Allow (Default); `1` = Block (Hardened Baseline).
+
+### Block NTFS Alternate Data Streams (`BlockAlternateDataStreamsOnExtract`)
+
+When enabled, the broker rejects extraction of embedded NTFS Alternate Data Streams (`kpidIsAltStream` or `:` stream specifiers in archive paths). Ziptide's own Mark-of-the-Web (`:Zone.Identifier`) propagation continues to work normally.
+
+- **Registry Value Name:** `BlockAlternateDataStreamsOnExtract`
+- **Type:** `REG_DWORD`
+- **Values:** `0` = Allow (Default); `1` = Block (Hardened Baseline).
 
 ### Archive handler restrictions (`AllowedHandlers` / `BlockedHandlers`)
 

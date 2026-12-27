@@ -1,4 +1,4 @@
-﻿/*
+/*
  * PROJECT:    NanaZip Platform Base Library (K7Base)
  * FILE:       K7Base.h
  * PURPOSE:    Definition for NanaZip Platform Base Public Interfaces
@@ -232,6 +232,90 @@ EXTERN_C MO_BOOL MOAPI K7BaseGetAllowedCodecPolicy(
  *         MO_UINT32_MAX if user has not defined the policy.
  */
 EXTERN_C MO_UINT32 MOAPI K7BaseGetWriteZoneIdExtractPolicy();
+
+/**
+ * @brief Sandbox isolation mode for untrusted archive parsing.
+ */
+typedef enum _K7_BASE_SANDBOX_MODE_TYPE
+{
+    K7_BASE_SANDBOX_MODE_DISABLED = 0,
+    K7_BASE_SANDBOX_MODE_AUTO = 1,
+    K7_BASE_SANDBOX_MODE_ENFORCE = 2,
+} K7_BASE_SANDBOX_MODE_TYPE;
+
+/**
+ * @brief Structural risk analysis policy mode enforced during extraction.
+ */
+typedef enum _K7_BASE_RISK_POLICY_MODE_TYPE
+{
+    K7_BASE_RISK_POLICY_OFF = 0,
+    K7_BASE_RISK_POLICY_BLOCK_CRITICAL = 1,
+    K7_BASE_RISK_POLICY_BLOCK_SUSPICIOUS = 2,
+} K7_BASE_RISK_POLICY_MODE_TYPE;
+
+/**
+ * @brief Policy list kinds for worker serialization.
+ */
+typedef enum _K7_BASE_POLICY_LIST_KIND
+{
+    K7_BASE_POLICY_LIST_ALLOWED_HANDLERS = 0,
+    K7_BASE_POLICY_LIST_BLOCKED_HANDLERS = 1,
+    K7_BASE_POLICY_LIST_ALLOWED_CODECS = 2,
+    K7_BASE_POLICY_LIST_BLOCKED_CODECS = 3,
+} K7_BASE_POLICY_LIST_KIND;
+
+/**
+ * @brief Retrieves the sandbox isolation mode policy (default: Auto = 1).
+ */
+EXTERN_C MO_UINT32 MOAPI K7BaseGetSandboxModePolicy();
+
+/**
+ * @brief Retrieves the LPAC sandbox worker Job Object memory limit in MB (0 = unlimited).
+ */
+EXTERN_C MO_UINT32 MOAPI K7BaseGetMaxWorkerMemoryMBPolicy();
+
+/**
+ * @brief Retrieves the maximum cumulative extraction output size in MB (0 = unlimited).
+ */
+EXTERN_C MO_UINT32 MOAPI K7BaseGetMaxExtractionSizeMBPolicy();
+
+/**
+ * @brief Retrieves the maximum extraction expansion ratio (0 = unlimited).
+ */
+EXTERN_C MO_UINT32 MOAPI K7BaseGetMaxExpansionRatioPolicy();
+
+/**
+ * @brief Retrieves whether symlinks, hardlinks, and reparse points are blocked on extract.
+ */
+EXTERN_C MO_BOOL MOAPI K7BaseGetBlockSymlinksOnExtractPolicy();
+
+/**
+ * @brief Retrieves whether NTFS Alternate Data Streams are blocked on extract.
+ */
+EXTERN_C MO_BOOL MOAPI K7BaseGetBlockAlternateDataStreamsOnExtractPolicy();
+
+/**
+ * @brief Retrieves the structural risk analyzer policy mode (default: BlockCritical = 1).
+ */
+EXTERN_C MO_UINT32 MOAPI K7BaseGetRiskPolicyModePolicy();
+
+/**
+ * @brief Serializes an active policy list (newline-separated UTF-8) for forwarding to a sandbox worker.
+ * @return Required buffer size in bytes including terminating NUL.
+ */
+EXTERN_C MO_UINT32 MOAPI K7BaseSerializePolicyListForWorker(
+    _In_ MO_UINT32 ListKind,
+    _Out_writes_opt_(BufferSize) MO_STRING Buffer,
+    _In_ MO_UINT32 BufferSize);
+
+/**
+ * @brief Applies Broker-supplied handler/codec policy lists inside an isolated sandbox worker.
+ */
+EXTERN_C MO_RESULT MOAPI K7BaseSetPolicyOverridesForWorker(
+    _In_opt_ MO_CONSTANT_STRING AllowedHandlersLines,
+    _In_opt_ MO_CONSTANT_STRING BlockedHandlersLines,
+    _In_opt_ MO_CONSTANT_STRING AllowedCodecsLines,
+    _In_opt_ MO_CONSTANT_STRING BlockedCodecsLines);
 
 #endif // !K7_BASE_POLICIES
 

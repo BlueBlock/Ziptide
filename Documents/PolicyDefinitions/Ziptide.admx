@@ -32,6 +32,9 @@
 
     <categories>
         <category name="ZiptidePolicies" displayName="$(string.ZiptidePolicies)" />
+        <category name="SandboxAndExtractionSafety" displayName="$(string.SandboxAndExtractionSafety)">
+            <parentCategory ref="ZiptidePolicies" />
+        </category>
         <category name="HandlerCodecRestrictions" displayName="$(string.HandlerCodecRestrictions)">
             <parentCategory ref="ZiptidePolicies" />
         </category>
@@ -98,6 +101,135 @@
                     </item>
                 </enum>
             </elements>
+        </policy>
+        <policy
+            name="SandboxMode"
+            class="Machine"
+            displayName="$(string.SandboxMode)"
+            explainText="$(string.SandboxModeExplain)"
+            presentation="$(presentation.SandboxMode)"
+            key="SOFTWARE\Policies\BlueBlock\Ziptide">
+            <parentCategory ref="SandboxAndExtractionSafety" />
+            <supportedOn ref="SUPPORTED_Ziptide10" />
+            <elements>
+                <enum id="SandboxMode" valueName="SandboxMode">
+                    <item displayName="$(string.SandboxMode0)">
+                        <value>
+                            <decimal value="0" />
+                        </value>
+                    </item>
+                    <item displayName="$(string.SandboxMode1)">
+                        <value>
+                            <decimal value="1" />
+                        </value>
+                    </item>
+                    <item displayName="$(string.SandboxMode2)">
+                        <value>
+                            <decimal value="2" />
+                        </value>
+                    </item>
+                </enum>
+            </elements>
+        </policy>
+        <policy
+            name="RiskPolicyMode"
+            class="Machine"
+            displayName="$(string.RiskPolicyMode)"
+            explainText="$(string.RiskPolicyModeExplain)"
+            presentation="$(presentation.RiskPolicyMode)"
+            key="SOFTWARE\Policies\BlueBlock\Ziptide">
+            <parentCategory ref="SandboxAndExtractionSafety" />
+            <supportedOn ref="SUPPORTED_Ziptide10" />
+            <elements>
+                <enum id="RiskPolicyMode" valueName="RiskPolicyMode">
+                    <item displayName="$(string.RiskPolicyMode0)">
+                        <value>
+                            <decimal value="0" />
+                        </value>
+                    </item>
+                    <item displayName="$(string.RiskPolicyMode1)">
+                        <value>
+                            <decimal value="1" />
+                        </value>
+                    </item>
+                    <item displayName="$(string.RiskPolicyMode2)">
+                        <value>
+                            <decimal value="2" />
+                        </value>
+                    </item>
+                </enum>
+            </elements>
+        </policy>
+        <policy
+            name="MaxWorkerMemoryMB"
+            class="Machine"
+            displayName="$(string.MaxWorkerMemoryMB)"
+            explainText="$(string.MaxWorkerMemoryMBExplain)"
+            presentation="$(presentation.MaxWorkerMemoryMB)"
+            key="SOFTWARE\Policies\BlueBlock\Ziptide">
+            <parentCategory ref="SandboxAndExtractionSafety" />
+            <supportedOn ref="SUPPORTED_Ziptide10" />
+            <elements>
+                <decimal id="MaxWorkerMemoryMB" valueName="MaxWorkerMemoryMB" minValue="0" maxValue="65536" />
+            </elements>
+        </policy>
+        <policy
+            name="MaxExtractionSizeMB"
+            class="Machine"
+            displayName="$(string.MaxExtractionSizeMB)"
+            explainText="$(string.MaxExtractionSizeMBExplain)"
+            presentation="$(presentation.MaxExtractionSizeMB)"
+            key="SOFTWARE\Policies\BlueBlock\Ziptide">
+            <parentCategory ref="SandboxAndExtractionSafety" />
+            <supportedOn ref="SUPPORTED_Ziptide10" />
+            <elements>
+                <decimal id="MaxExtractionSizeMB" valueName="MaxExtractionSizeMB" minValue="0" maxValue="1048576" />
+            </elements>
+        </policy>
+        <policy
+            name="MaxExpansionRatio"
+            class="Machine"
+            displayName="$(string.MaxExpansionRatio)"
+            explainText="$(string.MaxExpansionRatioExplain)"
+            presentation="$(presentation.MaxExpansionRatio)"
+            key="SOFTWARE\Policies\BlueBlock\Ziptide">
+            <parentCategory ref="SandboxAndExtractionSafety" />
+            <supportedOn ref="SUPPORTED_Ziptide10" />
+            <elements>
+                <decimal id="MaxExpansionRatio" valueName="MaxExpansionRatio" minValue="0" maxValue="100000" />
+            </elements>
+        </policy>
+        <policy
+            name="BlockSymlinksOnExtract"
+            class="Machine"
+            displayName="$(string.BlockSymlinksOnExtract)"
+            explainText="$(string.BlockSymlinksOnExtractExplain)"
+            key="SOFTWARE\Policies\BlueBlock\Ziptide"
+            valueName="BlockSymlinksOnExtract">
+            <parentCategory ref="SandboxAndExtractionSafety" />
+            <supportedOn ref="SUPPORTED_Ziptide10" />
+            <enabledValue>
+                <decimal value="1" />
+            </enabledValue>
+            <disabledValue>
+                <decimal value="0" />
+            </disabledValue>
+        </policy>
+        <policy
+            name="BlockAlternateDataStreamsOnExtract"
+            class="Machine"
+            displayName="$(string.BlockAlternateDataStreamsOnExtract)"
+            explainText="$(string.BlockAlternateDataStreamsOnExtractExplain)"
+            key="SOFTWARE\Policies\BlueBlock\Ziptide"
+            valueName="BlockAlternateDataStreamsOnExtract">
+            <parentCategory ref="SandboxAndExtractionSafety" />
+            <supportedOn ref="SUPPORTED_Ziptide10" />
+            <enabledValue>
+                <decimal value="1" />
+            </enabledValue>
+            <disabledValue>
+                <decimal value="0" />
+            </disabledValue>
         </policy>
         <policy
             name="AllowedHandlers"

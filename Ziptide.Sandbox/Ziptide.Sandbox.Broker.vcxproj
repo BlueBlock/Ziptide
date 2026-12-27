@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{4E8B2D19-3C7A-4A51-9F12-6C5E8A1D3902}</ProjectGuid>
+    <RootNamespace>Ziptide.Sandbox.Broker</RootNamespace>
+    <MileProjectType>DynamicLibrary</MileProjectType>
+    <WindowsTargetPlatformMinVersion>10.0.19041.0</WindowsTargetPlatformMinVersion>
+    <MileProjectUseProjectProperties>true</MileProjectUseProjectProperties>
+    <MileProjectCompanyName>BlueBlock</MileProjectCompanyName>
+    <MileProjectFileDescription>Ziptide LPAC Sandbox Broker and Extraction Safety Gate</MileProjectFileDescription>
+    <MileProjectInternalName>Ziptide.Sandbox.Broker</MileProjectInternalName>
+    <MileProjectLegalCopyright>© BlueBlock, M2-Team, Igor Pavlov, and Contributors.</MileProjectLegalCopyright>
+    <MileProjectOriginalFilename>Ziptide.Sandbox.Broker.dll</MileProjectOriginalFilename>
+    <MileProjectProductName>Ziptide</MileProjectProductName>
+    <MileWindowsHelpersNoCppWinRTHelpers>true</MileWindowsHelpersNoCppWinRTHelpers>
+    <K7BaseDisableRedirector>true</K7BaseDisableRedirector>
+  </PropertyGroup>
+  <Import Project="..\NanaZip.Project\NanaZip.Project.props" />
+  <Import Sdk="Mile.Project.Configurations" Project="Mile.Project.Platform.x64.props" />
+  <Import Sdk="Mile.Project.Configurations" Project="Mile.Project.Platform.ARM64.props" />
+  <Import Sdk="Mile.Project.Configurations" Project="Mile.Project.Cpp.Default.props" />
+  <Import Sdk="Mile.Project.Configurations" Project="Mile.Project.Cpp.props" />
+  <Import Project="..\NanaZip.Project\NanaZip.Project.Runtime.props" />
+  <Import Project="..\K7Base\K7Base.props" />
+  <Import Project="..\NanaZip.Specification\NanaZip.Specification.props" />
+  <ItemDefinitionGroup>
+    <Link>
+      <ModuleDefinitionFile>Ziptide.Sandbox.Broker.def</ModuleDefinitionFile>
+      <AdditionalDependencies>advapi32.lib;oleaut32.lib;ole32.lib;user32.lib;userenv.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <MinimumRequiredVersion>10.0</MinimumRequiredVersion>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <None Include="Ziptide.Sandbox.Broker.def" />
+    <None Include="Ziptide.Sandbox.Broker.props" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="Ziptide.Sandbox.Broker.h" />
+    <ClInclude Include="Ziptide.Sandbox.Protocol.h" />
+    <ClInclude Include="Ziptide.Sandbox.RiskAnalyzer.h" />
+    <ClInclude Include="Ziptide.Sandbox.SevenZipEx.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="Ziptide.Sandbox.Broker.cpp" />
+    <ClCompile Include="Ziptide.Sandbox.RiskAnalyzer.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Mile.Windows.UniCrt">
+      <Version>1.2.410</Version>
+    </PackageReference>
+  </ItemGroup>
+  <Import Sdk="Mile.Project.Configurations" Project="Mile.Project.Cpp.targets" />
+</Project>

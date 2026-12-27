@@ -1,0 +1,8 @@
+LIBRARY
+
+EXPORTS
+
+ZiptideSandboxCreateInArchive
+ZiptideSandboxProbeCapabilities
+ZiptideSandboxGetLastBlockedReason
+ZiptideSandboxGetLastAchievedTier

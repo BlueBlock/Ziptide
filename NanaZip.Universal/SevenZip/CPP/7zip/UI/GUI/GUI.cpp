@@ -1,4 +1,4 @@
-﻿// GUI.cpp
+// GUI.cpp
 
 #include "StdAfx.h"
 
@@ -459,9 +459,12 @@ void NanaZipInitialize()
         ::ErrorMessage(L"K7BaseDisableDynamicCodeGeneration Failed");
     }
 
-    if (MO_RESULT_SUCCESS_OK != ::K7BaseDisableChildProcessCreation())
+    if (K7_BASE_SANDBOX_MODE_DISABLED == ::K7BaseGetSandboxModePolicy())
     {
-        ::ErrorMessage(L"K7BaseDisableChildProcessCreation Failed");
+        if (MO_RESULT_SUCCESS_OK != ::K7BaseDisableChildProcessCreation())
+        {
+            ::ErrorMessage(L"K7BaseDisableChildProcessCreation Failed");
+        }
     }
 
     ::K7ModernInitialize();

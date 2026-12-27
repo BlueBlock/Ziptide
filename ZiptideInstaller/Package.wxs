@@ -75,9 +75,17 @@
       <File Source="$(var.BinariesDir)\NanaZip.Codecs.dll" />
       <File Source="$(var.BinariesDir)\NanaZip.ZS.Codecs.dll" />
       <File Source="$(var.BinariesDir)\NanaZip.Core.dll" />
+      <File Source="$(var.BinariesDir)\Ziptide.Sandbox.Broker.dll" />
+      <File Source="$(var.BinariesDir)\Ziptide.Sandbox.Worker.exe" />
       <File Id="NanaZipShellExtensionDll" Name="NanaZip.ShellExtension.dll" Source="$(var.ShellExtensionDllPath)" />
       <File Source="$(var.BinariesDir)\NanaZip.Core.Console.sfx" />
       <File Source="$(var.BinariesDir)\NanaZip.Core.Windows.sfx" />
+
+      <Component Id="ZiptideLpacInstallDirAcl" Guid="C84F1E2A-9D73-4B15-8E6A-2F4C19B7D03E">
+        <CreateFolder>
+          <PermissionEx Sddl="D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;GRGX;;;BU)(A;OICI;GRGX;;;S-1-15-2-1)(A;OICI;GRGX;;;S-1-15-2-2)" />
+        </CreateFolder>
+      </Component>
 
       <Component Id="SystemPathEntry" Guid="4F1C8A27-9D3E-4B61-82A5-7E90C3D41B88">
         <Environment

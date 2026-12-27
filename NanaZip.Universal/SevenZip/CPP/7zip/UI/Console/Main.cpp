@@ -1,4 +1,4 @@
-﻿// Main.cpp
+// Main.cpp
 
 #include "StdAfx.h"
 
@@ -1292,6 +1292,71 @@ int Main2(
     }
 
     #endif
+
+    // **************** Ziptide Modification Start ****************
+    #if defined(_WIN32) && defined(Z7_EXTERNAL_CODECS) && !defined(Z7_SFX)
+    {
+      struct ZiptideProbeInfo
+      {
+        UINT32 StructSize;
+        UINT32 ActivePolicyMode;
+        UINT32 AchievedTier;
+        UINT32 RiskPolicyMode;
+        UINT32 MaxWorkerMemoryMB;
+        UINT32 MaxExtractionSizeMB;
+        UINT32 MaxExpansionRatio;
+        BOOL BlockSymlinksOnExtract;
+        BOOL BlockAlternateDataStreamsOnExtract;
+        DWORD LastWin32Error;
+      };
+      typedef HRESULT(WINAPI* PFN_Probe)(ZiptideProbeInfo*);
+
+      wchar_t exePath[MAX_PATH * 4]{};
+      DWORD exeLen = ::GetModuleFileNameW(NULL, exePath, (DWORD)(sizeof(exePath) / sizeof(exePath[0])));
+      FString brokerPath;
+      if (exeLen > 0)
+      {
+        brokerPath = exePath;
+        const int sep = brokerPath.ReverseFind_PathSepar();
+        if (sep >= 0)
+          brokerPath.DeleteFrom((unsigned)sep + 1);
+      }
+      brokerPath += FTEXT("Ziptide.Sandbox.Broker.dll");
+      HMODULE hBroker = ::LoadLibraryW(brokerPath);
+      if (hBroker)
+      {
+        PFN_Probe pfnProbe = reinterpret_cast<PFN_Probe>(
+            ::GetProcAddress(hBroker, "ZiptideSandboxProbeCapabilities"));
+        if (pfnProbe)
+        {
+          ZiptideProbeInfo info{};
+          info.StructSize = sizeof(info);
+          pfnProbe(&info);
+          const char* modeName =
+              info.ActivePolicyMode == 2 ? "Enforce" :
+              info.ActivePolicyMode == 1 ? "Auto" : "Disabled";
+          const char* tierName =
+              info.AchievedTier == 3 ? "LPAC" :
+              info.AchievedTier == 2 ? "AppContainer" :
+              info.AchievedTier == 1 ? "RestrictedToken" : "InProcessGuarded";
+          const char* riskName =
+              info.RiskPolicyMode == 2 ? "BlockSuspicious" :
+              info.RiskPolicyMode == 1 ? "BlockCritical" : "Off";
+
+          so << endl << "Sandbox:" << endl;
+          so << "  Mode:               " << modeName << endl;
+          so << "  ActiveTier:         " << tierName << endl;
+          so << "  RiskPolicy:         " << riskName << endl;
+          so << "  MaxWorkerMemoryMB:  " << info.MaxWorkerMemoryMB << endl;
+          so << "  MaxExtractionSizeMB:" << " " << info.MaxExtractionSizeMB << endl;
+          so << "  MaxExpansionRatio:  " << info.MaxExpansionRatio << endl;
+          so << "  BlockSymlinks:      " << (info.BlockSymlinksOnExtract ? "true" : "false") << endl;
+          so << "  BlockAltStreams:    " << (info.BlockAlternateDataStreamsOnExtract ? "true" : "false") << endl;
+        }
+      }
+    }
+    #endif
+    // **************** Ziptide Modification End ****************
     
   }
   else if (options.Command.CommandType == NCommandType::kBenchmark)

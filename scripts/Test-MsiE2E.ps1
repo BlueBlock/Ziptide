@@ -172,7 +172,9 @@ try {
         'K7User.dll',
         'NanaZip.Core.dll',
         'NanaZip.Codecs.dll',
-        'NanaZip.ZS.Codecs.dll'
+        'NanaZip.ZS.Codecs.dll',
+        'Ziptide.Sandbox.Broker.dll',
+        'Ziptide.Sandbox.Worker.exe'
     )
     foreach ($fileName in $requiredFiles) {
         $fullPath = Join-Path $installDir $fileName
@@ -218,6 +220,12 @@ try {
     }
     $bannerLine = ($cliCheck.StdOut -split "`r?`n" | Where-Object { $_ -match 'Ziptide' } | Select-Object -First 1).Trim()
     Write-Host "  [OK] ZiptideC.exe resolved from refreshed machine PATH: $bannerLine"
+
+    if ($cliCheck.StdOut -notmatch 'ActiveTier:\s+(LPAC|AppContainer)') {
+        throw "Expected MSI-installed Ziptide to achieve LPAC or AppContainer sandbox isolation. Output:`n$($cliCheck.StdOut)"
+    }
+    $tierLine = ($cliCheck.StdOut -split "`r?`n" | Where-Object { $_ -match 'ActiveTier:' } | Select-Object -First 1).Trim()
+    Write-Host "  [OK] Sandbox isolation probe verified: $tierLine"
 
     # =========================================================================
     # Step 3: Functional Archive Round-Trip (.zip, .7z, .tar + .zst) & ZiptideG.exe
@@ -364,6 +372,85 @@ try {
         throw "MOTW Zone.Identifier ADS did not propagate ZoneId=3 onto extracted file! Actual ADS:`n$dstAds"
     }
     Write-Host "  [OK] WriteZoneIdExtract=1 propagated Zone.Identifier (ZoneId=3) onto extracted file"
+
+    # 5c: SandboxMode=2 (Enforce) + RiskPolicyMode=2 (BlockSuspicious) + Zip-Bomb & Symlink gates
+    New-ItemProperty -LiteralPath $policyRegPath -Name 'SandboxMode' -PropertyType DWord -Value 2 -Force | Out-Null
+    New-ItemProperty -LiteralPath $policyRegPath -Name 'RiskPolicyMode' -PropertyType DWord -Value 2 -Force | Out-Null
+    New-ItemProperty -LiteralPath $policyRegPath -Name 'MaxExtractionSizeMB' -PropertyType DWord -Value 2 -Force | Out-Null
+    New-ItemProperty -LiteralPath $policyRegPath -Name 'MaxExpansionRatio' -PropertyType DWord -Value 5 -Force | Out-Null
+    New-ItemProperty -LiteralPath $policyRegPath -Name 'BlockSymlinksOnExtract' -PropertyType DWord -Value 1 -Force | Out-Null
+
+    $enforcedInfo = Invoke-ProcessChecked -FilePath $ziptideC -ArgumentList @('i')
+    if ($enforcedInfo.StdOut -notmatch 'Mode:\s+Enforce' -or $enforcedInfo.StdOut -notmatch 'ActiveTier:\s+(LPAC|AppContainer)') {
+        throw "Expected SandboxMode=Enforce with LPAC/AppContainer tier. Output:`n$($enforcedInfo.StdOut)"
+    }
+    $enforcedOut = Join-Path $workDir 'out-enforced'
+    [void](Invoke-ProcessChecked -FilePath $ziptideC -ArgumentList @('x', $zipPath, "-o$enforcedOut", '-y'))
+    Assert-HashesMatch -SourceDir $sampleDir -ExtractedDir $enforcedOut -ExpectedHashes $expectedHashes -Label 'SandboxMode=Enforce'
+
+    Add-Type -AssemblyName System.IO.Compression
+
+    # Craft malicious archives for Broker RiskAnalyzer + Zip-Bomb + Symlink tests
+    function New-CraftedZip {
+        param([string]$Path, [hashtable[]]$Entries)
+        if (Test-Path -LiteralPath $Path) { Remove-Item -LiteralPath $Path -Force }
+        $fs = [System.IO.File]::Create($Path)
+        try {
+            $za = [System.IO.Compression.ZipArchive]::new($fs, [System.IO.Compression.ZipArchiveMode]::Create, $false)
+            try {
+                foreach ($e in $Entries) {
+                    $entry = $za.CreateEntry($e.Name, [System.IO.Compression.CompressionLevel]::Optimal)
+                    $es = $entry.Open()
+                    try {
+                        [byte[]]$data = $e.Bytes
+                        if ($data.Length -gt 0) { $es.Write($data, 0, $data.Length) }
+                    } finally { $es.Dispose() }
+                }
+            } finally { $za.Dispose() }
+        } finally { $fs.Dispose() }
+    }
+
+    $payloadBytes = [System.Text.Encoding]::ASCII.GetBytes('test')
+
+    # Path traversal
+    $travZip = Join-Path $workDir 'evil-traversal.zip'
+    New-CraftedZip -Path $travZip -Entries @(@{ Name = '../escape.txt'; Bytes = $payloadBytes })
+    $travRes = Invoke-ProcessChecked -FilePath $ziptideC -ArgumentList @('x', $travZip, "-o$(Join-Path $workDir 'out-trav')", '-y') -AllowNonZero
+    if ($travRes.ExitCode -eq 0) { throw "RiskAnalyzer failed to block path traversal archive!" }
+    Write-Host "  [OK] RiskAnalyzer blocked path traversal ('../escape.txt')"
+
+    # BiDi RLO spoofing
+    $bidiZip = Join-Path $workDir 'evil-bidi.zip'
+    $rlo = [char]0x202E
+    New-CraftedZip -Path $bidiZip -Entries @(@{ Name = "invoice_${rlo}fdp.exe"; Bytes = $payloadBytes })
+    $bidiRes = Invoke-ProcessChecked -FilePath $ziptideC -ArgumentList @('x', $bidiZip, "-o$(Join-Path $workDir 'out-bidi')", '-y') -AllowNonZero
+    if ($bidiRes.ExitCode -eq 0) { throw "RiskAnalyzer failed to block Unicode BiDi RLO spoofing!" }
+    Write-Host "  [OK] RiskAnalyzer blocked Unicode BiDi RLO spoofing"
+
+    # Double-extension lure
+    $dblZip = Join-Path $workDir 'evil-double-ext.zip'
+    New-CraftedZip -Path $dblZip -Entries @(@{ Name = 'Q4_Report.pdf.exe'; Bytes = $payloadBytes })
+    $dblRes = Invoke-ProcessChecked -FilePath $ziptideC -ArgumentList @('x', $dblZip, "-o$(Join-Path $workDir 'out-dbl')", '-y') -AllowNonZero
+    if ($dblRes.ExitCode -eq 0) { throw "RiskPolicyMode=2 failed to block double-extension executable lure!" }
+    Write-Host "  [OK] RiskPolicyMode=2 blocked double-extension lure ('Q4_Report.pdf.exe')"
+
+    # Windows case collision (CVE-2023-38831 style)
+    $colZip = Join-Path $workDir 'evil-collision.zip'
+    New-CraftedZip -Path $colZip -Entries @(
+        @{ Name = 'invoice.pdf'; Bytes = $payloadBytes },
+        @{ Name = 'INVOICE.PDF'; Bytes = $payloadBytes }
+    )
+    $colRes = Invoke-ProcessChecked -FilePath $ziptideC -ArgumentList @('x', $colZip, "-o$(Join-Path $workDir 'out-col')", '-y') -AllowNonZero
+    if ($colRes.ExitCode -eq 0) { throw "RiskPolicyMode=2 failed to block Windows case-insensitive filename collision!" }
+    Write-Host "  [OK] RiskPolicyMode=2 blocked Windows filename collision"
+
+    # Zip-bomb (8 MB zero buffer compressed to ~8 KB -> exceeds MaxExtractionSizeMB=2 & MaxExpansionRatio=5)
+    $bombZip = Join-Path $workDir 'evil-bomb.zip'
+    $zeros = [byte[]]::new(8 * 1024 * 1024)
+    New-CraftedZip -Path $bombZip -Entries @(@{ Name = 'zeros.bin'; Bytes = $zeros })
+    $bombRes = Invoke-ProcessChecked -FilePath $ziptideC -ArgumentList @('x', $bombZip, "-o$(Join-Path $workDir 'out-bomb')", '-y') -AllowNonZero
+    if ($bombRes.ExitCode -eq 0) { throw "Zip-bomb circuit breaker failed to abort 8 MB expansion under MaxExtractionSizeMB=2!" }
+    Write-Host "  [OK] Broker zip-bomb circuit breaker terminated worker and aborted extraction"
 
     # Clean up GPO policy before uninstall
     Remove-Item -LiteralPath $policyRegPath -Recurse -Force

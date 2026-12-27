@@ -15,6 +15,7 @@
             <string id="SUPPORTED_Ziptide10">At least Ziptide 1.0</string>
 
             <string id="ZiptidePolicies">Ziptide</string>
+            <string id="SandboxAndExtractionSafety">Sandbox and Extraction Safety</string>
             <string id="HandlerCodecRestrictions">Handler and Codec Restrictions</string>
 
             <string id="AllowDynamicCodeGeneration">Allow dynamic code generation for all Ziptide components</string>
@@ -48,6 +49,41 @@ If you disable or do not configure this policy setting, Ziptide blocks child pro
             <string id="WriteZoneIdExtract0">Don't propagate MOTW</string>
             <string id="WriteZoneIdExtract1">Propagate MOTW to all files</string>
             <string id="WriteZoneIdExtract2">Propagate MOTW to unsafe files</string>
+
+            <string id="SandboxMode">Archive parser LPAC sandbox isolation mode</string>
+            <string id="SandboxModeExplain">Controls whether Ziptide isolates untrusted archive parsing inside a zero-capability Windows Low-Privilege AppContainer (LPAC) worker process with Win32k lockdown, ACG, no child processes, and no direct filesystem or network access.
+
+Disabled (0): Parses archives in-process (broker extraction safety gates still apply).
+Auto (1, Default): Isolates archive parsing in LPAC/AppContainer whenever supported by the host environment, falling back to guarded in-process parsing if the OS denies container launch.
+Enforce (2): Strictly fail-closed — refuses to open or extract archives if AppContainer/LPAC isolation cannot be established.</string>
+            <string id="SandboxMode0">Disabled (in-process parsing)</string>
+            <string id="SandboxMode1">Auto (LPAC/AppContainer when available — Default)</string>
+            <string id="SandboxMode2">Enforce (fail-closed LPAC/AppContainer required)</string>
+
+            <string id="RiskPolicyMode">Structural archive risk analyzer mode</string>
+            <string id="RiskPolicyModeExplain">Controls the in-broker structural risk analyzer that inspects archive metadata and item paths before any extracted bytes touch disk.
+
+Off (0): Disables structural risk checks.
+BlockCritical (1, Default): Blocks unambiguous exploit primitives — path traversal (..), absolute/drive/UNC/NT device paths, NUL/control characters, Windows reserved DOS device names (CON, NUL, AUX, etc.), and Unicode BiDi override spoofing (U+202A–U+202E, U+2066–U+2069).
+BlockSuspicious (2): Also blocks Windows case-insensitive / trailing-space / trailing-dot filename collisions (CVE-2023-38831 style), trailing-whitespace/dot path obfuscation, double-extension launcher lures (e.g. report.pdf.exe, invoice.docx.lnk), and non-zero polyglot archive offsets on pure archive formats.</string>
+            <string id="RiskPolicyMode0">Off (no structural checks)</string>
+            <string id="RiskPolicyMode1">BlockCritical (block traversal, reserved names, BiDi spoofing — Default)</string>
+            <string id="RiskPolicyMode2">BlockSuspicious (also block collisions, double-extension lures, polyglot offsets)</string>
+
+            <string id="MaxWorkerMemoryMB">Maximum sandbox worker memory (MB)</string>
+            <string id="MaxWorkerMemoryMBExplain">Sets a hard Windows Job Object memory cap (in megabytes) on each LPAC sandbox worker process to stop memory-exhaustion archive bombs. Set to 0 (default) for unlimited.</string>
+
+            <string id="MaxExtractionSizeMB">Maximum cumulative extraction output size (MB)</string>
+            <string id="MaxExtractionSizeMBExplain">Sets a hard broker-enforced limit (in megabytes) on total bytes written during a single archive extraction operation. Exceeding this limit immediately terminates the sandbox worker and aborts extraction. Set to 0 (default) for unlimited.</string>
+
+            <string id="MaxExpansionRatio">Maximum extraction expansion ratio</string>
+            <string id="MaxExpansionRatioExplain">Sets a hard broker-enforced zip-bomb expansion ratio limit computed as total extracted bytes divided by max(archive size, 1 MB). Exceeding this ratio immediately terminates the sandbox worker and aborts extraction. Set to 0 (default) for unlimited (100 is recommended for hardened endpoints).</string>
+
+            <string id="BlockSymlinksOnExtract">Block symbolic links, hard links, and reparse points on extract</string>
+            <string id="BlockSymlinksOnExtractExplain">When enabled, Ziptide's broker rejects extraction of any archive entry containing symbolic links, hard links, or Windows NT reparse points to eliminate symlink-escape attacks.</string>
+
+            <string id="BlockAlternateDataStreamsOnExtract">Block NTFS Alternate Data Streams (ADS) on extract</string>
+            <string id="BlockAlternateDataStreamsOnExtractExplain">When enabled, Ziptide's broker rejects extraction of embedded NTFS Alternate Data Streams from archives. Ziptide's own Mark-of-the-Web (Zone.Identifier) propagation continues to function normally.</string>
         </stringTable>
 
         <presentationTable>
@@ -69,6 +105,21 @@ If you disable or do not configure this policy setting, Ziptide blocks child pro
             </presentation>
             <presentation id="WriteZoneIdExtract">
                 <dropdownList refId="WriteZoneIdExtract" defaultItem="1">Propagate Zone.Id stream:</dropdownList>
+            </presentation>
+            <presentation id="SandboxMode">
+                <dropdownList refId="SandboxMode" defaultItem="1">LPAC sandbox isolation mode:</dropdownList>
+            </presentation>
+            <presentation id="RiskPolicyMode">
+                <dropdownList refId="RiskPolicyMode" defaultItem="1">Structural risk analyzer mode:</dropdownList>
+            </presentation>
+            <presentation id="MaxWorkerMemoryMB">
+                <decimalTextBox refId="MaxWorkerMemoryMB" defaultValue="1024" spinStep="256">Maximum worker RAM (MB, 0 = unlimited):</decimalTextBox>
+            </presentation>
+            <presentation id="MaxExtractionSizeMB">
+                <decimalTextBox refId="MaxExtractionSizeMB" defaultValue="4096" spinStep="512">Maximum extracted output (MB, 0 = unlimited):</decimalTextBox>
+            </presentation>
+            <presentation id="MaxExpansionRatio">
+                <decimalTextBox refId="MaxExpansionRatio" defaultValue="100" spinStep="25">Maximum expansion ratio (0 = unlimited):</decimalTextBox>
             </presentation>
         </presentationTable>
     </resources>

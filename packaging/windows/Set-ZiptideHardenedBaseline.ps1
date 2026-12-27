@@ -4,10 +4,17 @@
 
 .DESCRIPTION
     Idempotently configures HKLM:\SOFTWARE\Policies\BlueBlock\Ziptide with:
-      - AllowDynamicCodeGeneration = 0 (REG_DWORD)
-      - AllowChildProcessCreation  = 0 (REG_DWORD)
-      - WriteZoneIdExtract         = 1 (REG_DWORD, propagate MOTW to all extracted files)
-      - AllowedHandlers            = 7z, brotli, bzip2, Cab, gzip, lz4, tar, xz, zip, zstd (REG_MULTI_SZ)
+      - AllowDynamicCodeGeneration         = 0    (REG_DWORD)
+      - AllowChildProcessCreation          = 0    (REG_DWORD)
+      - WriteZoneIdExtract                 = 1    (REG_DWORD, propagate MOTW to all extracted files)
+      - SandboxMode                        = 2    (REG_DWORD, Enforce LPAC/AppContainer isolation)
+      - RiskPolicyMode                     = 2    (REG_DWORD, BlockSuspicious structural risk checks)
+      - MaxWorkerMemoryMB                  = 1024 (REG_DWORD, 1 GB Job Object cap per worker)
+      - MaxExtractionSizeMB                = 4096 (REG_DWORD, 4 GB cumulative extraction cap)
+      - MaxExpansionRatio                  = 100  (REG_DWORD, 100:1 zip-bomb circuit breaker)
+      - BlockSymlinksOnExtract             = 1    (REG_DWORD, block symlinks/hardlinks/reparse points)
+      - BlockAlternateDataStreamsOnExtract = 1    (REG_DWORD, block embedded NTFS ADS)
+      - AllowedHandlers                    = 7z, brotli, bzip2, Cab, gzip, lz4, tar, xz, zip, zstd (REG_MULTI_SZ)
         plus any additional case-sensitive handlers passed via -ExtraAllowedHandlers.
 
 .EXAMPLE
@@ -51,6 +58,13 @@ $baselineValueNames = @(
     'AllowDynamicCodeGeneration',
     'AllowChildProcessCreation',
     'WriteZoneIdExtract',
+    'SandboxMode',
+    'RiskPolicyMode',
+    'MaxWorkerMemoryMB',
+    'MaxExtractionSizeMB',
+    'MaxExpansionRatio',
+    'BlockSymlinksOnExtract',
+    'BlockAlternateDataStreamsOnExtract',
     'AllowedHandlers'
 )
 
@@ -68,16 +82,31 @@ function Show-ZiptidePolicyStatus {
 
     $props = Get-ItemProperty -LiteralPath $policyKeyPath
     Write-Host "Active policy values under $policyKeyPath`:"
-    foreach ($name in @('AllowDynamicCodeGeneration', 'AllowChildProcessCreation', 'WriteZoneIdExtract', 'AllowedHandlers', 'BlockedHandlers', 'AllowedCodecs', 'BlockedCodecs')) {
+    foreach ($name in @(
+        'AllowDynamicCodeGeneration',
+        'AllowChildProcessCreation',
+        'WriteZoneIdExtract',
+        'SandboxMode',
+        'RiskPolicyMode',
+        'MaxWorkerMemoryMB',
+        'MaxExtractionSizeMB',
+        'MaxExpansionRatio',
+        'BlockSymlinksOnExtract',
+        'BlockAlternateDataStreamsOnExtract',
+        'AllowedHandlers',
+        'BlockedHandlers',
+        'AllowedCodecs',
+        'BlockedCodecs'
+    )) {
         if ($props.PSObject.Properties.Name -contains $name) {
             $val = $props.$name
             if ($val -is [System.Array]) {
-                Write-Host ("  {0,-28} = {1}" -f $name, ($val -join ', '))
+                Write-Host ("  {0,-36} = {1}" -f $name, ($val -join ', '))
             } else {
-                Write-Host ("  {0,-28} = {1}" -f $name, $val)
+                Write-Host ("  {0,-36} = {1}" -f $name, $val)
             }
         } else {
-            Write-Host ("  {0,-28} = <not configured>" -f $name)
+            Write-Host ("  {0,-36} = <not configured>" -f $name)
         }
     }
 }
@@ -146,6 +175,13 @@ if ($PSCmdlet.ShouldProcess($policyKeyPath, 'Apply Ziptide High-Security Worksta
     New-ItemProperty -LiteralPath $policyKeyPath -Name 'AllowDynamicCodeGeneration' -PropertyType DWord -Value 0 -Force | Out-Null
     New-ItemProperty -LiteralPath $policyKeyPath -Name 'AllowChildProcessCreation' -PropertyType DWord -Value 0 -Force | Out-Null
     New-ItemProperty -LiteralPath $policyKeyPath -Name 'WriteZoneIdExtract' -PropertyType DWord -Value 1 -Force | Out-Null
+    New-ItemProperty -LiteralPath $policyKeyPath -Name 'SandboxMode' -PropertyType DWord -Value 2 -Force | Out-Null
+    New-ItemProperty -LiteralPath $policyKeyPath -Name 'RiskPolicyMode' -PropertyType DWord -Value 2 -Force | Out-Null
+    New-ItemProperty -LiteralPath $policyKeyPath -Name 'MaxWorkerMemoryMB' -PropertyType DWord -Value 1024 -Force | Out-Null
+    New-ItemProperty -LiteralPath $policyKeyPath -Name 'MaxExtractionSizeMB' -PropertyType DWord -Value 4096 -Force | Out-Null
+    New-ItemProperty -LiteralPath $policyKeyPath -Name 'MaxExpansionRatio' -PropertyType DWord -Value 100 -Force | Out-Null
+    New-ItemProperty -LiteralPath $policyKeyPath -Name 'BlockSymlinksOnExtract' -PropertyType DWord -Value 1 -Force | Out-Null
+    New-ItemProperty -LiteralPath $policyKeyPath -Name 'BlockAlternateDataStreamsOnExtract' -PropertyType DWord -Value 1 -Force | Out-Null
     New-ItemProperty -LiteralPath $policyKeyPath -Name 'AllowedHandlers' -PropertyType MultiString -Value $allowedHandlers -Force | Out-Null
 
     Write-Host "Applied Ziptide High-Security Workstation policy baseline."

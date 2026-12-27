@@ -1,4 +1,4 @@
-﻿// LoadCodecs.cpp
+// LoadCodecs.cpp
 
 /*
 Z7_EXTERNAL_CODECS
@@ -982,6 +982,109 @@ HRESULT CCodecs::Load()
   Formats.Sort();
   return S_OK;
 }
+
+#ifdef Z7_EXTERNAL_CODECS
+
+// **************** Ziptide Modification Start ****************
+#if defined(_WIN32) && !defined(Z7_SFX)
+typedef HRESULT(WINAPI* PFN_ZiptideSandboxCreateInArchive)(
+    LPCWSTR DllFileName,
+    const GUID* Clsid,
+    LPCWSTR FormatName,
+    IUnknown* DirectArchive,
+    void** OutArchive);
+
+static PFN_ZiptideSandboxCreateInArchive GetZiptideSandboxCreateInArchiveFunc()
+{
+  static bool s_Initialized = false;
+  static PFN_ZiptideSandboxCreateInArchive s_Func = NULL;
+  if (!s_Initialized)
+  {
+    s_Initialized = true;
+    const FString brokerPath = GetBaseFolderPrefixFromRegistry() + FTEXT("Ziptide.Sandbox.Broker.dll");
+    HMODULE hMod = ::LoadLibraryExW(
+        brokerPath,
+        NULL,
+        LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR |
+        LOAD_LIBRARY_SEARCH_APPLICATION_DIR |
+        LOAD_LIBRARY_SEARCH_SYSTEM32);
+    if (!hMod)
+      hMod = ::LoadLibraryW(brokerPath);
+    if (hMod)
+    {
+      s_Func = reinterpret_cast<PFN_ZiptideSandboxCreateInArchive>(
+          ::GetProcAddress(hMod, "ZiptideSandboxCreateInArchive"));
+    }
+  }
+  return s_Func;
+}
+#endif
+
+HRESULT CCodecs::CreateArchiveHandler(const CArcInfoEx &ai, bool outHandler, void **archive) const
+{
+  if (outHandler)
+  {
+    return Libs[(unsigned)ai.LibIndex].CreateObject(&ai.ClassID, &IID_IOutArchive, archive);
+  }
+
+  #if defined(_WIN32) && !defined(Z7_SFX)
+  const UINT32 sandboxMode = ::K7BaseGetSandboxModePolicy();
+  PFN_ZiptideSandboxCreateInArchive createSandboxed = GetZiptideSandboxCreateInArchiveFunc();
+  if (!createSandboxed)
+  {
+    if (sandboxMode == K7_BASE_SANDBOX_MODE_ENFORCE)
+      return E_ACCESSDENIED;
+    return Libs[(unsigned)ai.LibIndex].CreateObject(&ai.ClassID, &IID_IInArchive, archive);
+  }
+
+  const FString &libPath = Libs[(unsigned)ai.LibIndex].Path;
+  const FString baseFolder = GetBaseFolderPrefixFromRegistry();
+  FString relDll = libPath;
+  if (libPath.Len() > baseFolder.Len() &&
+      _wcsnicmp((const wchar_t *)libPath, (const wchar_t *)baseFolder, baseFolder.Len()) == 0)
+  {
+    relDll = libPath.Ptr(baseFolder.Len());
+  }
+  else
+  {
+    const int sep = libPath.ReverseFind_PathSepar();
+    if (sep >= 0)
+      relDll = libPath.Ptr((unsigned)sep + 1);
+  }
+
+  if (sandboxMode != K7_BASE_SANDBOX_MODE_DISABLED)
+  {
+    const HRESULT hr = createSandboxed(
+        (const wchar_t *)relDll,
+        &ai.ClassID,
+        (const wchar_t *)ai.Name,
+        NULL,
+        archive);
+    if (SUCCEEDED(hr) || sandboxMode == K7_BASE_SANDBOX_MODE_ENFORCE)
+      return hr;
+  }
+
+  // Disabled or Auto fallback: still wrap the direct handler so GPO extraction safety
+  // gates and structural risk analysis remain active.
+  IInArchive *directArc = NULL;
+  HRESULT hr = Libs[(unsigned)ai.LibIndex].CreateObject(&ai.ClassID, &IID_IInArchive, (void **)&directArc);
+  if (FAILED(hr) || !directArc)
+    return hr;
+  hr = createSandboxed(
+      (const wchar_t *)relDll,
+      &ai.ClassID,
+      (const wchar_t *)ai.Name,
+      directArc,
+      archive);
+  directArc->Release();
+  return hr;
+  #else
+  return Libs[(unsigned)ai.LibIndex].CreateObject(&ai.ClassID, &IID_IInArchive, archive);
+  #endif
+}
+// **************** Ziptide Modification End ****************
+
+#endif
 
 #ifndef Z7_SFX
 

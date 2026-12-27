@@ -167,6 +167,8 @@ jobs:
             'NanaZip.Modern.dll',
             'NanaZip.Universal.Console.exe',
             'NanaZip.Universal.Windows.exe',
+            'Ziptide.Sandbox.Broker.dll',
+            'Ziptide.Sandbox.Worker.exe',
             'Mile.Xaml.Styles.SunValley.xbf',
             'resources.pri'
           )
@@ -189,6 +191,8 @@ jobs:
             'NanaZip.Modern.pdb',
             'NanaZip.Universal.Console.pdb',
             'NanaZip.Universal.Windows.pdb',
+            'Ziptide.Sandbox.Broker.pdb',
+            'Ziptide.Sandbox.Worker.pdb',
             'NanaZip.Modern.FileManager.pdb',
             'NanaZip.ShellExtension.pdb'
           )
