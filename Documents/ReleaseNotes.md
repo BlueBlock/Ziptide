@@ -3,7 +3,7 @@
 For preview-only releases, please see
 [NanaZip Preview Release Notes](ReleaseNotesPreview.md).
 
-**NanaZip 7.0, version 2612.1 (7.0.1933.0)**
+**NanaZip 7.0, version 2612.1 (7.0.1935.0)**
 
 - Introduce the readonly support for the following archive types:
   - ZealFS v2 file system image (Thanks to gemini-4-carbon medium @ pi agent.)
@@ -21,8 +21,10 @@ For preview-only releases, please see
   - SafeTensors file (Thanks to gpt-6.3-astra max @ pi agent.)
   - GGUF file (Thanks to gpt-6.3-astra max @ pi agent.)
   - Windows Side-by-Side (SxS) compressed file (Thanks to gpt-6.3-astra max @ pi
-    agent.))
+    agent.)
   - Windows Registry Hive (Thanks to gpt-6.3-astra max @ pi agent.)
+  - .NET Single File Application bundle compressed file extraction (Thanks to
+    gpt-6.3-astra max @ pi agent.)
 - Fix handling issues for Smart Extract. (Contributed by Bodlux.)
 - Fix the NTFS handler to support MFT records smaller than a logical sector.
   (Thanks to gpt-6.3-astra max @ pi agent.)
@@ -46,7 +48,7 @@ For preview-only releases, please see
 - Synchronize the LZ4 implementations to 1.11.1.
   (https://github.com/lz4/lz4/releases/tag/v1.11.1)
 - Synchronize the Lizard implementation to v2.2
-  https://github.com/inikep/lizard/releases/tag/v2.2.
+  (https://github.com/inikep/lizard/releases/tag/v2.2).
 - Update Brazilian Portuguese translation. (Contributed by maisondasilva.)
 - Update Italian translations. (Contributed by maisondasilva.)
 - Update Simplified Chinese translation. (Contributed by 刘湘鹏.)
