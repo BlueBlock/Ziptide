@@ -6,6 +6,7 @@
 use std::ffi::c_void;
 use std::io::{Read, Seek, SeekFrom};
 
+use zip::extra_fields::ExtraField;
 use zip::CompressionMethod;
 use zip::ZipArchive;
 
@@ -13,13 +14,112 @@ use crate::com_abi::*;
 use crate::stream_adapter::ComInStream;
 use crate::RustArchiveHandler;
 
+struct ZipTimestamps {
+    mtime: Option<(u64, u16)>,
+    atime: Option<(u64, u16)>,
+    ctime: Option<(u64, u16)>,
+    time_type: u32,
+}
+
+fn parse_raw_extra_timestamps(extra: &[u8]) -> Option<ZipTimestamps> {
+    let mut ntfs_ts: Option<ZipTimestamps> = None;
+    let mut ut_ts: Option<ZipTimestamps> = None;
+    let mut ux_ts: Option<ZipTimestamps> = None;
+
+    let mut pos = 0usize;
+    while pos + 4 <= extra.len() {
+        let id = u16::from_le_bytes([extra[pos], extra[pos + 1]]);
+        let sz = u16::from_le_bytes([extra[pos + 2], extra[pos + 3]]) as usize;
+        pos += 4;
+        if pos + sz > extra.len() {
+            break;
+        }
+        let payload = &extra[pos..pos + sz];
+        pos += sz;
+
+        match id {
+            // NTFS extra field (0x000A): 4-byte reserved + attribute sub-blocks
+            0x000A if payload.len() >= 32 => {
+                let mut sub = 4usize;
+                while sub + 4 <= payload.len() {
+                    let tag = u16::from_le_bytes([payload[sub], payload[sub + 1]]);
+                    let attr_sz = u16::from_le_bytes([payload[sub + 2], payload[sub + 3]]) as usize;
+                    sub += 4;
+                    let avail = payload.len() - sub;
+                    let take = attr_sz.min(avail);
+                    if tag == 0x0001 && take >= 24 {
+                        let m = u64::from_le_bytes(payload[sub..sub + 8].try_into().unwrap());
+                        let a = u64::from_le_bytes(payload[sub + 8..sub + 16].try_into().unwrap());
+                        let c = u64::from_le_bytes(payload[sub + 16..sub + 24].try_into().unwrap());
+                        ntfs_ts = Some(ZipTimestamps {
+                            mtime: (m != 0).then_some((m, TIME_PREC_100NS)),
+                            atime: (a != 0).then_some((a, TIME_PREC_100NS)),
+                            ctime: (c != 0).then_some((c, TIME_PREC_100NS)),
+                            time_type: FILE_TIME_TYPE_WINDOWS,
+                        });
+                        break;
+                    }
+                    sub += take;
+                }
+            }
+            // Extended Timestamp / UT (0x5455): 1-byte flags + present UTC u32 timestamps
+            0x5455 if payload.len() >= 5 => {
+                let flags = payload[0];
+                let mut p = 1usize;
+                let mut m = None;
+                let mut a = None;
+                let mut c = None;
+                if (flags & 0x01) != 0 && p + 4 <= payload.len() {
+                    let secs = u32::from_le_bytes(payload[p..p + 4].try_into().unwrap()) as i64;
+                    m = unix_secs_to_filetime(secs).map(|ft| (ft, TIME_PREC_UNIX));
+                    p += 4;
+                }
+                if (flags & 0x02) != 0 && p + 4 <= payload.len() {
+                    let secs = u32::from_le_bytes(payload[p..p + 4].try_into().unwrap()) as i64;
+                    a = unix_secs_to_filetime(secs).map(|ft| (ft, TIME_PREC_UNIX));
+                    p += 4;
+                }
+                if (flags & 0x04) != 0 && p + 4 <= payload.len() {
+                    let secs = u32::from_le_bytes(payload[p..p + 4].try_into().unwrap()) as i64;
+                    c = unix_secs_to_filetime(secs).map(|ft| (ft, TIME_PREC_UNIX));
+                }
+                if m.is_some() || a.is_some() || c.is_some() {
+                    ut_ts = Some(ZipTimestamps {
+                        mtime: m,
+                        atime: a,
+                        ctime: c,
+                        time_type: FILE_TIME_TYPE_UNIX,
+                    });
+                }
+            }
+            // Legacy Info-ZIP Unix0 (0x000D) / Unix1 (0x5855): atime u32 + mtime u32
+            0x000D | 0x5855 if payload.len() >= 8 => {
+                let a_secs = u32::from_le_bytes(payload[0..4].try_into().unwrap()) as i64;
+                let m_secs = u32::from_le_bytes(payload[4..8].try_into().unwrap()) as i64;
+                ux_ts = Some(ZipTimestamps {
+                    mtime: unix_secs_to_filetime(m_secs).map(|ft| (ft, TIME_PREC_UNIX)),
+                    atime: unix_secs_to_filetime(a_secs).map(|ft| (ft, TIME_PREC_UNIX)),
+                    ctime: None,
+                    time_type: FILE_TIME_TYPE_UNIX,
+                });
+            }
+            _ => {}
+        }
+    }
+
+    ntfs_ts.or(ut_ts).or(ux_ts)
+}
+
 struct ZipEntryMeta {
     path: String,
     is_dir: bool,
     size: u64,
     pack_size: u64,
     crc32: u32,
-    mtime_ft: Option<u64>,
+    mtime_ft: Option<(u64, u16)>,
+    atime_ft: Option<(u64, u16)>,
+    ctime_ft: Option<(u64, u16)>,
+    time_type: u32,
     method: &'static str,
     posix_attrib: Option<u32>,
     symlink_target: Option<String>,
@@ -142,16 +242,81 @@ impl RustArchiveHandler for ZipHandler {
                     raw_name.to_string()
                 };
 
-                let mtime_ft = raw.last_modified().and_then(|dt| {
-                    dos_datetime_to_filetime(
-                        dt.year(),
-                        dt.month(),
-                        dt.day(),
-                        dt.hour(),
-                        dt.minute(),
-                        dt.second(),
-                    )
-                });
+                // Resolve timestamps matching 7-Zip's ZipHandler.cpp precedence:
+                // 1) NTFS 0x000A extra field (100ns UTC FILETIME)
+                // 2) Extended Timestamp 0x5455 / Unix extra field (1s UTC)
+                // 3) Standard DOS timestamp converted from local time to UTC (2s)
+                let mut mtime_ft: Option<(u64, u16)> = None;
+                let mut atime_ft: Option<(u64, u16)> = None;
+                let mut ctime_ft: Option<(u64, u16)> = None;
+                let mut time_type: u32 = FILE_TIME_TYPE_DOS;
+
+                let mut found_ntfs = false;
+                let mut found_ut = false;
+                for ef in raw.extra_data_fields() {
+                    match ef {
+                        ExtraField::Ntfs(ntfs) => {
+                            found_ntfs = true;
+                            time_type = FILE_TIME_TYPE_WINDOWS;
+                            if ntfs.mtime() != 0 {
+                                mtime_ft = Some((ntfs.mtime(), TIME_PREC_100NS));
+                            }
+                            if ntfs.atime() != 0 {
+                                atime_ft = Some((ntfs.atime(), TIME_PREC_100NS));
+                            }
+                            if ntfs.ctime() != 0 {
+                                ctime_ft = Some((ntfs.ctime(), TIME_PREC_100NS));
+                            }
+                        }
+                        ExtraField::ExtendedTimestamp(ut) if !found_ntfs => {
+                            found_ut = true;
+                            time_type = FILE_TIME_TYPE_UNIX;
+                            if let Some(secs) = ut.mod_time() {
+                                if let Some(ft) = unix_secs_to_filetime(secs as i64) {
+                                    mtime_ft = Some((ft, TIME_PREC_UNIX));
+                                }
+                            }
+                            if let Some(secs) = ut.ac_time() {
+                                if let Some(ft) = unix_secs_to_filetime(secs as i64) {
+                                    atime_ft = Some((ft, TIME_PREC_UNIX));
+                                }
+                            }
+                            if let Some(secs) = ut.cr_time() {
+                                if let Some(ft) = unix_secs_to_filetime(secs as i64) {
+                                    ctime_ft = Some((ft, TIME_PREC_UNIX));
+                                }
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+
+                if !found_ntfs && !found_ut {
+                    if let Some(extra_bytes) = raw.extra_data() {
+                        if let Some(ts) = parse_raw_extra_timestamps(extra_bytes) {
+                            mtime_ft = ts.mtime;
+                            atime_ft = ts.atime;
+                            ctime_ft = ts.ctime;
+                            time_type = ts.time_type;
+                        }
+                    }
+                }
+
+                if mtime_ft.is_none() {
+                    mtime_ft = raw
+                        .last_modified()
+                        .and_then(|dt| {
+                            dos_datetime_to_filetime(
+                                dt.year(),
+                                dt.month(),
+                                dt.day(),
+                                dt.hour(),
+                                dt.minute(),
+                                dt.second(),
+                            )
+                        })
+                        .map(|ft| (ft, TIME_PREC_DOS));
+                }
 
                 let unix_mode = raw.unix_mode();
                 let is_symlink = unix_mode
@@ -166,6 +331,9 @@ impl RustArchiveHandler for ZipHandler {
                         pack_size: raw.compressed_size(),
                         crc32: raw.crc32(),
                         mtime_ft,
+                        atime_ft,
+                        ctime_ft,
+                        time_type,
                         method,
                         posix_attrib: unix_mode,
                         symlink_target: None,
@@ -228,12 +396,27 @@ impl RustArchiveHandler for ZipHandler {
             KPID_ENCRYPTED => prop_set_bool(value, false),
             KPID_METHOD => prop_set_bstr(value, entry.method),
             KPID_MTIME => {
-                if let Some(ft) = entry.mtime_ft {
-                    prop_set_filetime(value, ft, 2) // DOS 2-second precision
+                if let Some((ft, prec)) = entry.mtime_ft {
+                    prop_set_filetime(value, ft, prec)
                 } else {
                     S_OK
                 }
             }
+            KPID_ATIME => {
+                if let Some((ft, prec)) = entry.atime_ft {
+                    prop_set_filetime(value, ft, prec)
+                } else {
+                    S_OK
+                }
+            }
+            KPID_CTIME => {
+                if let Some((ft, prec)) = entry.ctime_ft {
+                    prop_set_filetime(value, ft, prec)
+                } else {
+                    S_OK
+                }
+            }
+            KPID_TIME_TYPE => prop_set_u32(value, entry.time_type),
             KPID_ATTRIB => {
                 let win_attr: u32 = if entry.is_dir { 0x10 } else { 0x20 };
                 prop_set_u32(value, win_attr)
@@ -278,6 +461,8 @@ impl RustArchiveHandler for ZipHandler {
             (KPID_SIZE, VT_UI8),
             (KPID_PACK_SIZE, VT_UI8),
             (KPID_MTIME, VT_FILETIME),
+            (KPID_CTIME, VT_FILETIME),
+            (KPID_ATIME, VT_FILETIME),
             (KPID_ATTRIB, VT_UI4),
             (KPID_CRC, VT_UI4),
             (KPID_ENCRYPTED, VT_BOOL),

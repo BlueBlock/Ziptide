@@ -54,6 +54,8 @@ pub const KPID_IS_DIR: PROPID = 6;
 pub const KPID_SIZE: PROPID = 7;
 pub const KPID_PACK_SIZE: PROPID = 8;
 pub const KPID_ATTRIB: PROPID = 9;
+pub const KPID_CTIME: PROPID = 10;
+pub const KPID_ATIME: PROPID = 11;
 pub const KPID_MTIME: PROPID = 12;
 pub const KPID_ENCRYPTED: PROPID = 15;
 pub const KPID_CRC: PROPID = 19;
@@ -61,10 +63,21 @@ pub const KPID_METHOD: PROPID = 22;
 pub const KPID_HOST_OS: PROPID = 23;
 pub const KPID_COMMENT: PROPID = 28;
 pub const KPID_OFFSET: PROPID = 36;
+pub const KPID_TIME_TYPE: PROPID = 40;
 pub const KPID_PHY_SIZE: PROPID = 44;
 pub const KPID_POSIX_ATTRIB: PROPID = 53;
 pub const KPID_SYM_LINK: PROPID = 54;
 pub const KPID_HARD_LINK: PROPID = 88;
+
+// 7-Zip PROPVARIANT FILETIME precision levels (wReserved1, matching 7zTypes.h)
+pub const TIME_PREC_UNIX: u16 = 1;
+pub const TIME_PREC_DOS: u16 = 2;
+pub const TIME_PREC_100NS: u16 = 23; // k_PropVar_TimePrec_Base (16) + 7
+
+// 7-Zip NFileTimeType values (kpidTimeType, matching IArchive.h)
+pub const FILE_TIME_TYPE_WINDOWS: u32 = 0;
+pub const FILE_TIME_TYPE_UNIX: u32 = 1;
+pub const FILE_TIME_TYPE_DOS: u32 = 2;
 
 // 7-Zip Extract AskMode
 pub const ASK_MODE_EXTRACT: i32 = 0;
@@ -134,6 +147,21 @@ pub struct PROPVARIANT {
 
 const _: () = assert!(std::mem::size_of::<PROPVARIANT>() == 24);
 
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct WinFileTime {
+    low_date_time: u32,
+    high_date_time: u32,
+}
+
+#[link(name = "kernel32")]
+extern "system" {
+    fn LocalFileTimeToFileTime(
+        lp_local_file_time: *const WinFileTime,
+        lp_file_time: *mut WinFileTime,
+    ) -> i32;
+}
+
 #[link(name = "ole32")]
 extern "system" {
     pub fn PropVariantClear(pvar: *mut PROPVARIANT) -> HRESULT;
@@ -196,6 +224,8 @@ pub unsafe fn prop_set_filetime(pv: *mut PROPVARIANT, filetime_100ns: u64, preci
     prop_clear(pv);
     (*pv).vt = VT_FILETIME;
     (*pv).wReserved1 = precision_flag;
+    (*pv).wReserved2 = 0;
+    (*pv).wReserved3 = 0;
     (*pv).data[0] = filetime_100ns;
     S_OK
 }
@@ -210,12 +240,20 @@ pub fn unix_secs_to_filetime(unix_secs: i64) -> Option<u64> {
     (total_secs as u64).checked_mul(10_000_000)
 }
 
-/// Converts DOS date/time (ZIP format) to Windows FILETIME (UTC-ish local DOS time as 7-Zip does).
-pub fn dos_datetime_to_filetime(year: u16, month: u8, day: u8, hour: u8, minute: u8, second: u8) -> Option<u64> {
+/// Converts a calendar date/time (year >= 1980) to raw Windows FILETIME ticks since 1601-01-01
+/// without timezone adjustment.
+pub fn dos_datetime_to_raw_filetime(
+    year: u16,
+    month: u8,
+    day: u8,
+    hour: u8,
+    minute: u8,
+    second: u8,
+) -> Option<u64> {
     if year < 1980 || month == 0 || month > 12 || day == 0 || day > 31 {
         return None;
     }
-    // Days from 1601-01-01 to YYYY-MM-DD using civil-from-days formula
+    // Days from 1601-01-01 to YYYY-MM-DD using Howard Hinnant's civil-to-days formula
     let y = year as i64 - if month <= 2 { 1 } else { 0 };
     let era = if y >= 0 { y } else { y - 399 } / 400;
     let yoe = (y - era * 400) as u64;
@@ -223,9 +261,9 @@ pub fn dos_datetime_to_filetime(year: u16, month: u8, day: u8, hour: u8, minute:
     let d = day as u64;
     let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + d - 1;
     let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    let days_since_epoch_0000 = era * 146097 + doe as i64;
-    // 1601-01-01 is day 584388 in the proleptic 0000-03-01 calendar
-    const DAYS_1601_01_01: i64 = 584_388;
+    let days_since_epoch_0000 = era * 146_097 + doe as i64;
+    // 1601-01-01 in the proleptic 0000-03-01 calendar: era=4, yoe=0, doy=306 -> 4*146097 + 306 = 584694
+    const DAYS_1601_01_01: i64 = 584_694;
     let days_since_1601 = days_since_epoch_0000 - DAYS_1601_01_01;
     if days_since_1601 < 0 {
         return None;
@@ -234,6 +272,33 @@ pub fn dos_datetime_to_filetime(year: u16, month: u8, day: u8, hour: u8, minute:
         .checked_mul(86_400)?
         .checked_add((hour as u64) * 3600 + (minute as u64) * 60 + (second as u64))?;
     secs.checked_mul(10_000_000)
+}
+
+/// Converts local DOS date/time (ZIP standard header) to UTC Windows FILETIME,
+/// matching 7-Zip's PropVariant_SetFrom_DosTime (DosTime_To_FileTime + LocalFileTimeToFileTime).
+pub fn dos_datetime_to_filetime(
+    year: u16,
+    month: u8,
+    day: u8,
+    hour: u8,
+    minute: u8,
+    second: u8,
+) -> Option<u64> {
+    let local_raw = dos_datetime_to_raw_filetime(year, month, day, hour, minute, second)?;
+    let local_ft = WinFileTime {
+        low_date_time: local_raw as u32,
+        high_date_time: (local_raw >> 32) as u32,
+    };
+    let mut utc_ft = WinFileTime {
+        low_date_time: 0,
+        high_date_time: 0,
+    };
+    let ok = unsafe { LocalFileTimeToFileTime(&local_ft, &mut utc_ft) };
+    if ok != 0 {
+        Some(((utc_ft.high_date_time as u64) << 32) | (utc_ft.low_date_time as u64))
+    } else {
+        Some(local_raw)
+    }
 }
 
 // =============================================================================

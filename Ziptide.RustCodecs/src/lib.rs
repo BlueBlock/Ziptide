@@ -748,4 +748,128 @@ mod tests {
             com_release(arc);
         }
     }
+
+    #[test]
+    fn test_dos_and_ntfs_zip_timestamps() {
+        // Verify calendar epoch arithmetic matches Windows 1601-01-01 epoch exactly
+        // 1980-01-01 00:00:00 UTC = Unix 315532800s -> FILETIME 119600064000000000
+        assert_eq!(
+            dos_datetime_to_raw_filetime(1980, 1, 1, 0, 0, 0),
+            unix_secs_to_filetime(315_532_800)
+        );
+        assert_eq!(
+            dos_datetime_to_raw_filetime(1980, 1, 1, 0, 0, 0),
+            Some(119_600_064_000_000_000)
+        );
+        // 2026-12-27 05:00:00 UTC = Unix 1798347600s
+        assert_eq!(
+            dos_datetime_to_raw_filetime(2026, 12, 27, 5, 0, 0),
+            unix_secs_to_filetime(1_798_347_600)
+        );
+        // Leap day 2024-02-29 12:34:56 UTC = Unix 1709210096s
+        assert_eq!(
+            dos_datetime_to_raw_filetime(2024, 2, 29, 12, 34, 56),
+            unix_secs_to_filetime(1_709_210_096)
+        );
+
+        // Build a minimal valid ZIP containing an NTFS 0x000A extra field (100ns UTC precision)
+        // matching the exact wire format written by 7-Zip/Windows.
+        let expected_mtime: u64 = 134_112_852_002_791_970; // 100ns fractional ticks preserved!
+        let expected_atime: u64 = 134_112_852_111_222_333;
+        let expected_ctime: u64 = 134_112_850_000_000_000;
+        let mut ntfs_extra = Vec::with_capacity(36);
+        ntfs_extra.extend_from_slice(&0x000Au16.to_le_bytes()); // header ID: NTFS
+        ntfs_extra.extend_from_slice(&32u16.to_le_bytes()); // data size
+        ntfs_extra.extend_from_slice(&0u32.to_le_bytes()); // reserved
+        ntfs_extra.extend_from_slice(&0x0001u16.to_le_bytes()); // tag 1 (timestamps)
+        ntfs_extra.extend_from_slice(&24u16.to_le_bytes()); // attr size
+        ntfs_extra.extend_from_slice(&expected_mtime.to_le_bytes());
+        ntfs_extra.extend_from_slice(&expected_atime.to_le_bytes());
+        ntfs_extra.extend_from_slice(&expected_ctime.to_le_bytes());
+
+        let name = b"stamped.txt";
+        let payload = b"NTFS sub-second timestamp check";
+        let crc = crc32fast::hash(payload);
+        let mut zip_bytes = Vec::new();
+        // Local File Header
+        zip_bytes.extend_from_slice(&0x0403_4B50u32.to_le_bytes());
+        zip_bytes.extend_from_slice(&20u16.to_le_bytes()); // version needed
+        zip_bytes.extend_from_slice(&0u16.to_le_bytes()); // flags
+        zip_bytes.extend_from_slice(&0u16.to_le_bytes()); // method = Store
+        zip_bytes.extend_from_slice(&0u16.to_le_bytes()); // mod time
+        zip_bytes.extend_from_slice(&0x0021u16.to_le_bytes()); // mod date (1980-01-01)
+        zip_bytes.extend_from_slice(&crc.to_le_bytes());
+        zip_bytes.extend_from_slice(&(payload.len() as u32).to_le_bytes());
+        zip_bytes.extend_from_slice(&(payload.len() as u32).to_le_bytes());
+        zip_bytes.extend_from_slice(&(name.len() as u16).to_le_bytes());
+        zip_bytes.extend_from_slice(&(ntfs_extra.len() as u16).to_le_bytes());
+        zip_bytes.extend_from_slice(name);
+        zip_bytes.extend_from_slice(&ntfs_extra);
+        zip_bytes.extend_from_slice(payload);
+        // Central Directory Header
+        let cd_offset = zip_bytes.len() as u32;
+        zip_bytes.extend_from_slice(&0x0201_4B50u32.to_le_bytes());
+        zip_bytes.extend_from_slice(&20u16.to_le_bytes()); // version made by
+        zip_bytes.extend_from_slice(&20u16.to_le_bytes()); // version needed
+        zip_bytes.extend_from_slice(&0u16.to_le_bytes()); // flags
+        zip_bytes.extend_from_slice(&0u16.to_le_bytes()); // method = Store
+        zip_bytes.extend_from_slice(&0u16.to_le_bytes()); // mod time
+        zip_bytes.extend_from_slice(&0x0021u16.to_le_bytes()); // mod date
+        zip_bytes.extend_from_slice(&crc.to_le_bytes());
+        zip_bytes.extend_from_slice(&(payload.len() as u32).to_le_bytes());
+        zip_bytes.extend_from_slice(&(payload.len() as u32).to_le_bytes());
+        zip_bytes.extend_from_slice(&(name.len() as u16).to_le_bytes());
+        zip_bytes.extend_from_slice(&(ntfs_extra.len() as u16).to_le_bytes());
+        zip_bytes.extend_from_slice(&0u16.to_le_bytes()); // comment len
+        zip_bytes.extend_from_slice(&0u16.to_le_bytes()); // disk start
+        zip_bytes.extend_from_slice(&0u16.to_le_bytes()); // internal attr
+        zip_bytes.extend_from_slice(&0x20u32.to_le_bytes()); // external attr
+        zip_bytes.extend_from_slice(&0u32.to_le_bytes()); // local header offset
+        zip_bytes.extend_from_slice(name);
+        zip_bytes.extend_from_slice(&ntfs_extra);
+        let cd_size = (zip_bytes.len() as u32) - cd_offset;
+        // End of Central Directory Record
+        zip_bytes.extend_from_slice(&0x0605_4B50u32.to_le_bytes());
+        zip_bytes.extend_from_slice(&0u16.to_le_bytes()); // disk num
+        zip_bytes.extend_from_slice(&0u16.to_le_bytes()); // cd disk
+        zip_bytes.extend_from_slice(&1u16.to_le_bytes()); // entries on disk
+        zip_bytes.extend_from_slice(&1u16.to_le_bytes()); // total entries
+        zip_bytes.extend_from_slice(&cd_size.to_le_bytes());
+        zip_bytes.extend_from_slice(&cd_offset.to_le_bytes());
+        zip_bytes.extend_from_slice(&0u16.to_le_bytes()); // comment len
+
+        unsafe {
+            let fmt = utf16z("zip");
+            let mut arc: *mut c_void = ptr::null_mut();
+            assert_eq!(ZiptideRustCreateInArchive(fmt.as_ptr(), &mut arc), S_OK);
+            let vtbl = *(arc as *const *const IInArchiveVtbl);
+            let stream = MemInStream::into_raw(zip_bytes);
+            assert_eq!(((*vtbl).Open)(arc, stream, ptr::null(), ptr::null_mut()), S_OK);
+
+            let mut pv: PROPVARIANT = std::mem::zeroed();
+            assert_eq!(((*vtbl).GetProperty)(arc, 0, KPID_MTIME, &mut pv), S_OK);
+            assert_eq!(pv.vt, VT_FILETIME);
+            assert_eq!(pv.wReserved1, TIME_PREC_100NS);
+            assert_eq!(pv.data[0], expected_mtime);
+            prop_clear(&mut pv);
+
+            assert_eq!(((*vtbl).GetProperty)(arc, 0, KPID_ATIME, &mut pv), S_OK);
+            assert_eq!(pv.vt, VT_FILETIME);
+            assert_eq!(pv.data[0], expected_atime);
+            prop_clear(&mut pv);
+
+            assert_eq!(((*vtbl).GetProperty)(arc, 0, KPID_CTIME, &mut pv), S_OK);
+            assert_eq!(pv.vt, VT_FILETIME);
+            assert_eq!(pv.data[0], expected_ctime);
+            prop_clear(&mut pv);
+
+            assert_eq!(((*vtbl).GetProperty)(arc, 0, KPID_TIME_TYPE, &mut pv), S_OK);
+            assert_eq!(pv.vt, VT_UI4);
+            assert_eq!(pv.data[0] as u32, FILE_TIME_TYPE_WINDOWS);
+            prop_clear(&mut pv);
+
+            com_release(stream);
+            com_release(arc);
+        }
+    }
 }
