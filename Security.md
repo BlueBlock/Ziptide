@@ -30,6 +30,9 @@ When reporting, please include:
 
 Ziptide enforces defense-in-depth mitigations across its native Windows components:
 
+- **LPAC / AppContainer Archive Parser Sandbox:** Untrusted `IInArchive` parsing is isolated in a zero-capability out-of-process Windows LPAC/AppContainer worker (`Ziptide.Sandbox.Worker.exe`) with Win32k syscall lockdown, ACG, child-process restriction, and Job Object process/RAM limits (`SandboxMode` GPO: `Auto` default, `Enforce` fail-closed).
+- **Memory-Safe Pure-Rust Codecs:** Everyday archive formats (`zip`, `tar`, `gzip`, `zstd`) are parsed by pure-Rust handlers (`Ziptide.RustCodecs.dll`, zero C dependencies) before legacy C/C++ codecs see untrusted input (`RustParsersMode` GPO: `Prefer` default with transparent LPAC 7-Zip fallback, `StrictOnly` fail-closed, or `Disabled`).
+- **Pre-Extraction Structural Risk Gate:** Blocks path traversal (`..`), absolute drive/UNC/NT paths, NUL/control characters, reserved DOS device names, and Unicode BiDi spoofing by default (`RiskPolicyMode = BlockCritical`), with GPO controls for symlink/ADS blocking, polyglot offset/collision/double-extension checks, and zip-bomb byte/ratio caps.
 - **Control Flow Guard (CFG) & CET Shadow Stack:** Enabled on native binaries to harden against control-flow hijacking.
 - **Arbitrary Code Guard (ACG):** Dynamic code generation is disabled by default in Release builds (`AllowDynamicCodeGeneration = 0`).
 - **Child-Process Blocking:** Child process creation is blocked by default in CLI (`ZiptideC.exe`) and self-extracting (`*.sfx`) components (`AllowChildProcessCreation = 0`).

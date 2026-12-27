@@ -611,6 +611,12 @@ jobs:
 
           Independently maintained, zero-telemetry, build-from-source archive utility for Windows and Active Directory environments (derived from NanaZip and 7-Zip).
 
+          ### Security Architecture Highlights
+          - **Windows LPAC / AppContainer Archive Parser Sandbox:** Isolates untrusted archive parsing in a zero-capability out-of-process worker (\`Ziptide.Sandbox.Worker.exe\`) with Win32k lockdown, ACG, child-process blocking, and Job Object limits (\`SandboxMode = Auto\` default; \`Enforce\` fail-closed via GPO).
+          - **Pure-Rust Memory-Safe Codecs (\`zip\`, \`tar\`, \`gzip\`, \`zstd\`):** Parses everyday formats in pure Rust (\`Ziptide.RustCodecs.dll\`, zero C dependencies) with transparent LPAC 7-Zip fallback for encrypted/exotic archives (\`RustParsersMode = Prefer\` default; \`StrictOnly\` fail-closed via GPO).
+          - **In-Broker Structural Risk Gate:** Blocks path traversal, drive/UNC/NT device paths, DOS device names, and Unicode BiDi spoofing by default, with GPO-configurable symlink/ADS blocking, polyglot/double-extension/collision detection, and zip-bomb byte/ratio caps.
+          - **Zero Telemetry & Zero Store:** All Microsoft Store and Sponsor network paths removed; verified via static PE import and string audits on every build.
+
           ### Included Release Artifacts
           - **MSI Installers (\`x64\` & \`arm64\`):** Per-machine Windows Installer packages with archive file associations, cascading Explorer \`IExplorerCommand\` context menu, \`PATH\` registration, and clean uninstall — ready for offline installation, Intune Win32, or Active Directory GPO Software Installation (zero signing certificate required).
           - **MSIX Bundle:** Clean unsigned \`.msixbundle\` for Windows 11 top-level Fluent context menu deployment. Repack and sign with your internal AD CS code-signing certificate using \`scripts/Sign-ZiptideMsix.ps1\`.
