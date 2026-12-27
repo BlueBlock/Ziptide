@@ -4,10 +4,11 @@
     <ProductVersion Condition="'$(ProductVersion)' == ''">1.0.350</ProductVersion>
     <BinariesDir Condition="'$(BinariesDir)' == ''">$(MSBuildThisFileDirectory)..\Output\Binaries\Root\Binaries\$(InstallerPlatform)</BinariesDir>
     <ClassicExePath Condition="'$(ClassicExePath)' == ''">$(MSBuildThisFileDirectory)..\Output\Binaries\Release\$(InstallerPlatform)\NanaZip.exe</ClassicExePath>
+    <ShellExtensionDllPath Condition="'$(ShellExtensionDllPath)' == ''">$(MSBuildThisFileDirectory)..\Output\Binaries\Release\NanaZipPackage\$(InstallerPlatform)\NanaZip.ShellExtension.dll</ShellExtensionDllPath>
     <IconPath Condition="'$(IconPath)' == ''">$(MSBuildThisFileDirectory)..\Assets\Ziptide.ico</IconPath>
     <OutputName>Ziptide-$(ProductVersion)-$(InstallerPlatform)</OutputName>
     <IntermediateOutputPath>obj\$(Configuration)\$(InstallerPlatform)\</IntermediateOutputPath>
-    <DefineConstants>$(DefineConstants);ProductVersion=$(ProductVersion);BinariesDir=$(BinariesDir);ClassicExePath=$(ClassicExePath);IconPath=$(IconPath)</DefineConstants>
+    <DefineConstants>$(DefineConstants);ProductVersion=$(ProductVersion);BinariesDir=$(BinariesDir);ClassicExePath=$(ClassicExePath);ShellExtensionDllPath=$(ShellExtensionDllPath);IconPath=$(IconPath)</DefineConstants>
   </PropertyGroup>
 
   <ItemGroup>

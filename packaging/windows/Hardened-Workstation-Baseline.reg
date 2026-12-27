@@ -1,0 +1,20 @@
+Windows Registry Editor Version 5.00
+
+; Ziptide High-Security Workstation Policy Baseline
+; Policy key: HKLM\SOFTWARE\Policies\BlueBlock\Ziptide
+;
+; Enforces:
+;   - AllowDynamicCodeGeneration = 0 (ACG / anti-JIT enabled)
+;   - AllowChildProcessCreation  = 0 (child process creation blocked in CLI/SFX)
+;   - WriteZoneIdExtract         = 1 (propagate Mark-of-the-Web Zone.Identifier to all extracted files)
+;   - AllowedHandlers            = 7z, brotli, bzip2, Cab, gzip, lz4, tar, xz, zip, zstd
+;     (blocks exotic executable, filesystem, disk-image, and legacy parsers such as PE, ELF, NTFS, VMDK, NSIS, CHM, Rar)
+
+[HKEY_LOCAL_MACHINE\SOFTWARE\Policies\BlueBlock\Ziptide]
+"AllowDynamicCodeGeneration"=dword:00000000
+"AllowChildProcessCreation"=dword:00000000
+"WriteZoneIdExtract"=dword:00000001
+"AllowedHandlers"=hex(7):37,00,7a,00,00,00,62,00,72,00,6f,00,74,00,6c,00,69,00,00,00,62,00,7a,00,69,\
+  00,70,00,32,00,00,00,43,00,61,00,62,00,00,00,67,00,7a,00,69,00,70,00,00,00,\
+  6c,00,7a,00,34,00,00,00,74,00,61,00,72,00,00,00,78,00,7a,00,00,00,7a,00,69,\
+  00,70,00,00,00,7a,00,73,00,74,00,64,00,00,00,00,00

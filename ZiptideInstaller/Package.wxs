@@ -19,13 +19,15 @@
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
 
     <Launch
-      Condition="VersionNT &gt;= 603"
-      Message="[ProductName] requires Windows 10 version 2004 (Build 19041), Windows 11, or Windows Server 2022 or later." />
+      Condition="VersionNT64 AND (WindowsBuild &gt;= 19041)"
+      Message="[ProductName] requires 64-bit Windows 10 version 2004 (Build 19041), Windows 11, or Windows Server 2022 or later." />
 
     <Icon Id="Ziptide.exe" SourceFile="$(var.IconPath)" />
     <Property Id="ARPPRODUCTICON" Value="Ziptide.exe" />
     <Property Id="ARPURLINFOABOUT" Value="https://github.com/BlueBlock/Ziptide" />
     <Property Id="ARPCOMMENTS" Value="Independently maintained, zero-telemetry fork of NanaZip and 7-Zip." />
+    <Property Id="REGISTER_FILE_ASSOCIATIONS" Value="1" Secure="yes" />
+    <Property Id="REGISTER_CONTEXT_MENU" Value="1" Secure="yes" />
 
     <ui:WixUI Id="WixUI_Minimal" />
     <WixVariable Id="WixUILicenseRtf" Value="License.rtf" />
@@ -56,11 +58,10 @@
       <File Source="$(var.BinariesDir)\NanaZip.Codecs.dll" />
       <File Source="$(var.BinariesDir)\NanaZip.ZS.Codecs.dll" />
       <File Source="$(var.BinariesDir)\NanaZip.Core.dll" />
-      <File Source="$(var.BinariesDir)\NanaZip.Modern.dll" />
+      <File Id="NanaZipShellExtensionDll" Name="NanaZip.ShellExtension.dll" Source="$(var.ShellExtensionDllPath)" />
       <File Source="$(var.BinariesDir)\NanaZip.Core.Console.sfx" />
       <File Source="$(var.BinariesDir)\NanaZip.Core.Windows.sfx" />
-      <File Source="$(var.BinariesDir)\Mile.Xaml.Styles.SunValley.xbf" />
-      <File Source="$(var.BinariesDir)\resources.pri" />
+
       <Component Id="SystemPathEntry" Guid="4F1C8A27-9D3E-4B61-82A5-7E90C3D41B88">
         <Environment
           Id="ZiptidePath"
@@ -70,6 +71,104 @@
           Part="last"
           Action="set"
           System="yes" />
+      </Component>
+
+      <Component Id="ZiptideFileAssociations" Guid="8A3D5E19-4C7B-42F0-9D6E-2B8F1A4C7E35" Condition="REGISTER_FILE_ASSOCIATIONS = 1">
+        <RegistryKey Root="HKLM" Key="Software\BlueBlock\Ziptide\Capabilities">
+          <RegistryValue Name="ApplicationName" Value="Ziptide" Type="string" KeyPath="yes" />
+          <RegistryValue Name="ApplicationDescription" Value="Zero-telemetry open-source archive utility" Type="string" />
+          <RegistryKey Key="FileAssociations">
+            <RegistryValue Name=".001" Value="Ziptide.Archive" Type="string" />
+            <RegistryValue Name=".7z" Value="Ziptide.Archive" Type="string" />
+            <RegistryValue Name=".br" Value="Ziptide.Archive" Type="string" />
+            <RegistryValue Name=".bz2" Value="Ziptide.Archive" Type="string" />
+            <RegistryValue Name=".cab" Value="Ziptide.Archive" Type="string" />
+            <RegistryValue Name=".cb7" Value="Ziptide.Archive" Type="string" />
+            <RegistryValue Name=".cbr" Value="Ziptide.Archive" Type="string" />
+            <RegistryValue Name=".cbz" Value="Ziptide.Archive" Type="string" />
+            <RegistryValue Name=".deb" Value="Ziptide.Archive" Type="string" />
+            <RegistryValue Name=".dmg" Value="Ziptide.Archive" Type="string" />
+            <RegistryValue Name=".gz" Value="Ziptide.Archive" Type="string" />
+            <RegistryValue Name=".iso" Value="Ziptide.Archive" Type="string" />
+            <RegistryValue Name=".lz4" Value="Ziptide.Archive" Type="string" />
+            <RegistryValue Name=".lz5" Value="Ziptide.Archive" Type="string" />
+            <RegistryValue Name=".nupkg" Value="Ziptide.Archive" Type="string" />
+            <RegistryValue Name=".rar" Value="Ziptide.Archive" Type="string" />
+            <RegistryValue Name=".rpm" Value="Ziptide.Archive" Type="string" />
+            <RegistryValue Name=".squashfs" Value="Ziptide.Archive" Type="string" />
+            <RegistryValue Name=".tar" Value="Ziptide.Archive" Type="string" />
+            <RegistryValue Name=".tbz2" Value="Ziptide.Archive" Type="string" />
+            <RegistryValue Name=".tgz" Value="Ziptide.Archive" Type="string" />
+            <RegistryValue Name=".txz" Value="Ziptide.Archive" Type="string" />
+            <RegistryValue Name=".tzst" Value="Ziptide.Archive" Type="string" />
+            <RegistryValue Name=".vhd" Value="Ziptide.Archive" Type="string" />
+            <RegistryValue Name=".vhdx" Value="Ziptide.Archive" Type="string" />
+            <RegistryValue Name=".vmdk" Value="Ziptide.Archive" Type="string" />
+            <RegistryValue Name=".wim" Value="Ziptide.Archive" Type="string" />
+            <RegistryValue Name=".xz" Value="Ziptide.Archive" Type="string" />
+            <RegistryValue Name=".zip" Value="Ziptide.Archive" Type="string" />
+            <RegistryValue Name=".zipx" Value="Ziptide.Archive" Type="string" />
+            <RegistryValue Name=".zst" Value="Ziptide.Archive" Type="string" />
+          </RegistryKey>
+        </RegistryKey>
+
+        <RegistryValue Root="HKLM" Key="Software\RegisteredApplications" Name="Ziptide" Value="Software\BlueBlock\Ziptide\Capabilities" Type="string" />
+
+        <RegistryKey Root="HKLM" Key="Software\Classes\Ziptide.Archive">
+          <RegistryValue Value="Ziptide Archive" Type="string" />
+          <RegistryKey Key="DefaultIcon">
+            <RegistryValue Value="[INSTALLFOLDER]Ziptide.exe,0" Type="string" />
+          </RegistryKey>
+          <RegistryKey Key="shell\open\command">
+            <RegistryValue Value="&quot;[INSTALLFOLDER]Ziptide.exe&quot; &quot;%1&quot;" Type="string" />
+          </RegistryKey>
+        </RegistryKey>
+
+        <RegistryValue Root="HKLM" Key="Software\Classes\.001\OpenWithProgids" Name="Ziptide.Archive" Value="" Type="string" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\.7z\OpenWithProgids" Name="Ziptide.Archive" Value="" Type="string" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\.br\OpenWithProgids" Name="Ziptide.Archive" Value="" Type="string" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\.bz2\OpenWithProgids" Name="Ziptide.Archive" Value="" Type="string" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\.cab\OpenWithProgids" Name="Ziptide.Archive" Value="" Type="string" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\.cb7\OpenWithProgids" Name="Ziptide.Archive" Value="" Type="string" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\.cbr\OpenWithProgids" Name="Ziptide.Archive" Value="" Type="string" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\.cbz\OpenWithProgids" Name="Ziptide.Archive" Value="" Type="string" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\.deb\OpenWithProgids" Name="Ziptide.Archive" Value="" Type="string" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\.dmg\OpenWithProgids" Name="Ziptide.Archive" Value="" Type="string" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\.gz\OpenWithProgids" Name="Ziptide.Archive" Value="" Type="string" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\.iso\OpenWithProgids" Name="Ziptide.Archive" Value="" Type="string" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\.lz4\OpenWithProgids" Name="Ziptide.Archive" Value="" Type="string" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\.lz5\OpenWithProgids" Name="Ziptide.Archive" Value="" Type="string" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\.nupkg\OpenWithProgids" Name="Ziptide.Archive" Value="" Type="string" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\.rar\OpenWithProgids" Name="Ziptide.Archive" Value="" Type="string" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\.rpm\OpenWithProgids" Name="Ziptide.Archive" Value="" Type="string" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\.squashfs\OpenWithProgids" Name="Ziptide.Archive" Value="" Type="string" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\.tar\OpenWithProgids" Name="Ziptide.Archive" Value="" Type="string" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\.tbz2\OpenWithProgids" Name="Ziptide.Archive" Value="" Type="string" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\.tgz\OpenWithProgids" Name="Ziptide.Archive" Value="" Type="string" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\.txz\OpenWithProgids" Name="Ziptide.Archive" Value="" Type="string" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\.tzst\OpenWithProgids" Name="Ziptide.Archive" Value="" Type="string" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\.vhd\OpenWithProgids" Name="Ziptide.Archive" Value="" Type="string" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\.vhdx\OpenWithProgids" Name="Ziptide.Archive" Value="" Type="string" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\.vmdk\OpenWithProgids" Name="Ziptide.Archive" Value="" Type="string" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\.wim\OpenWithProgids" Name="Ziptide.Archive" Value="" Type="string" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\.xz\OpenWithProgids" Name="Ziptide.Archive" Value="" Type="string" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\.zip\OpenWithProgids" Name="Ziptide.Archive" Value="" Type="string" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\.zipx\OpenWithProgids" Name="Ziptide.Archive" Value="" Type="string" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\.zst\OpenWithProgids" Name="Ziptide.Archive" Value="" Type="string" />
+      </Component>
+
+      <Component Id="ZiptideContextMenu" Guid="3E7A9C12-6F4B-48D1-A5E2-9C1B7F3D8A46" Condition="REGISTER_CONTEXT_MENU = 1">
+        <RegistryKey Root="HKLM" Key="Software\Classes\CLSID\{E7B3C914-8D2A-4F65-B1C8-3E5A90D4F217}">
+          <RegistryValue Value="Ziptide Shell Extension" Type="string" KeyPath="yes" />
+          <RegistryKey Key="InprocServer32">
+            <RegistryValue Value="[INSTALLFOLDER]NanaZip.ShellExtension.dll" Type="string" />
+            <RegistryValue Name="ThreadingModel" Value="Apartment" Type="string" />
+          </RegistryKey>
+        </RegistryKey>
+
+        <RegistryValue Root="HKLM" Key="Software\Classes\*\shell\Ziptide" Name="ExplorerCommandHandler" Value="{E7B3C914-8D2A-4F65-B1C8-3E5A90D4F217}" Type="string" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\Directory\shell\Ziptide" Name="ExplorerCommandHandler" Value="{E7B3C914-8D2A-4F65-B1C8-3E5A90D4F217}" Type="string" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\Drive\shell\Ziptide" Name="ExplorerCommandHandler" Value="{E7B3C914-8D2A-4F65-B1C8-3E5A90D4F217}" Type="string" />
       </Component>
     </ComponentGroup>
 
