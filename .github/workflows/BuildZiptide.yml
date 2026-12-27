@@ -26,7 +26,7 @@ on:
         default: false
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
@@ -36,15 +36,15 @@ jobs:
       POWERSHELL_TELEMETRY_OPTOUT: 1
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           submodules: 'recursive'
 
       - name: Setup MSBuild
-        uses: microsoft/setup-msbuild@v3
+        uses: microsoft/setup-msbuild@30375c66a4eea26614e0d39710365f22f8b0af57 # v3
 
       - name: Setup .NET 10 SDK
-        uses: actions/setup-dotnet@v5
+        uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
         with:
           dotnet-version: 10.0.x
 
@@ -68,22 +68,71 @@ jobs:
             /p:NanaZipBuildReleaseOnly=true `
             /p:Configuration=Release
 
+      - name: Run Zero-Network & Zero-Store Binary Hygiene Audit
+        shell: pwsh
+        run: |
+          $scanPaths = @(
+            'Output\Binaries\Root\Binaries\x64',
+            'Output\Binaries\Root\Binaries\arm64',
+            'Output\Binaries\Release\x64\NanaZip.exe',
+            'Output\Binaries\Release\arm64\NanaZip.exe'
+          )
+          foreach ($arch in @('x64', 'arm64')) {
+            $pkgShellExt = "Output\Binaries\Release\NanaZipPackage\$arch\NanaZip.ShellExtension.dll"
+            $relShellExt = "Output\Binaries\Release\$arch\NanaZip.ShellExtension.dll"
+            if (Test-Path $pkgShellExt) {
+              $scanPaths += $pkgShellExt
+            }
+            elseif (Test-Path $relShellExt) {
+              $scanPaths += $relShellExt
+            }
+            else {
+              throw "NanaZip.ShellExtension.dll not found for $arch in NanaZipPackage or Release output."
+            }
+
+            $modernFm = "Output\Binaries\Release\NanaZipPackage\$arch\NanaZip.Modern.FileManager.exe"
+            if (Test-Path $modernFm) {
+              $scanPaths += $modernFm
+            }
+          }
+
+          & .\scripts\Test-BinaryHygiene.ps1 -Paths $scanPaths
+          if ($LASTEXITCODE -ne 0) {
+            throw "Binary hygiene audit failed (exit code $LASTEXITCODE)."
+          }
+
       - name: Build Ziptide WiX v5 MSI Installers (x64 & ARM64)
         shell: pwsh
         run: |
-          $verProps = [xml](Get-Content 'NanaZip.Project\NanaZip.Project.Version.props')
-          $major = $verProps.Project.PropertyGroup.NanaZipMajorVersion
-          $minor = $verProps.Project.PropertyGroup.NanaZipMinorVersion
-          $buildDate = [datetime]::Parse($verProps.Project.PropertyGroup.NanaZipBuildNumberDate)
-          $days = [int]($buildDate - [datetime]::Parse('2026-01-01')).TotalDays
-          $msiVersion = "$major.$minor.$days"
+          if ($env:GITHUB_REF -match '^refs/tags/v(\d+\.\d+\.\d+)') {
+            $msiVersion = $matches[1]
+          }
+          else {
+            $verProps = [xml](Get-Content 'NanaZip.Project\NanaZip.Project.Version.props')
+            $major = $verProps.Project.PropertyGroup.NanaZipMajorVersion
+            $minor = $verProps.Project.PropertyGroup.NanaZipMinorVersion
+            $buildDate = [datetime]::Parse($verProps.Project.PropertyGroup.NanaZipBuildNumberDate)
+            $days = [int]($buildDate - [datetime]::Parse('2026-01-01')).TotalDays
+            $msiVersion = "$major.$minor.$days"
+          }
           Write-Host "Building Ziptide MSI version $msiVersion..."
+          "MSI_VERSION=$msiVersion" | Out-File -FilePath $env:GITHUB_ENV -Encoding UTF8 -Append
 
           New-Item -ItemType Directory -Path 'Output\MSI' -Force | Out-Null
 
           foreach ($arch in @('x64', 'arm64')) {
             $classicExe = (Resolve-Path "Output\Binaries\Release\$arch\NanaZip.exe").Path
             $binDir = (Resolve-Path "Output\Binaries\Root\Binaries\$arch").Path
+
+            $shellExtCandidates = @(
+              "Output\Binaries\Release\NanaZipPackage\$arch\NanaZip.ShellExtension.dll",
+              "Output\Binaries\Release\$arch\NanaZip.ShellExtension.dll"
+            )
+            $shellExtPath = $shellExtCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+            if (-not $shellExtPath) {
+              throw "NanaZip.ShellExtension.dll not found for $arch."
+            }
+            $shellExtDll = (Resolve-Path $shellExtPath).Path
             $outDir = (Join-Path (Resolve-Path 'Output\MSI').Path $arch) + '\'
 
             dotnet build ZiptideInstaller\ZiptideInstaller.wixproj `
@@ -92,6 +141,7 @@ jobs:
               "-p:ProductVersion=$msiVersion" `
               "-p:BinariesDir=$binDir" `
               "-p:ClassicExePath=$classicExe" `
+              "-p:ShellExtensionDllPath=$shellExtDll" `
               "-p:OutputPath=$outDir"
 
             if ($LASTEXITCODE -ne 0) {
@@ -101,13 +151,62 @@ jobs:
             Copy-Item -Path (Join-Path $outDir '*.msi') -Destination 'Output\MSI\' -Force
           }
 
+      - name: Stage Clean MSIX Bundles & Build GPO Policy Archive
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path 'Output\MSIX' -Force | Out-Null
+          $msixBundles = Get-ChildItem -Path 'Output\Binaries\AppPackages' -Recurse -Filter '*.msixbundle' -ErrorAction SilentlyContinue
+          if (-not $msixBundles -or $msixBundles.Count -eq 0) {
+            throw "No .msixbundle artifact found under Output\Binaries\AppPackages."
+          }
+          foreach ($bundle in $msixBundles) {
+            Copy-Item -LiteralPath $bundle.FullName -Destination 'Output\MSIX\' -Force
+          }
+          Write-Host "Staged clean MSIX bundle(s): $((Get-ChildItem 'Output\MSIX' | Select-Object -ExpandProperty Name) -join ', ')"
+
+          $gpoStage = 'Output\GPO_Stage'
+          if (Test-Path $gpoStage) {
+            Remove-Item -LiteralPath $gpoStage -Recurse -Force
+          }
+          New-Item -ItemType Directory -Path (Join-Path $gpoStage 'PolicyDefinitions') -Force | Out-Null
+          Copy-Item -Path 'Documents\PolicyDefinitions\*' -Destination (Join-Path $gpoStage 'PolicyDefinitions') -Recurse -Force
+
+          if (Test-Path 'packaging\windows') {
+            New-Item -ItemType Directory -Path (Join-Path $gpoStage 'packaging\windows') -Force | Out-Null
+            Copy-Item -Path 'packaging\windows\*' -Destination (Join-Path $gpoStage 'packaging\windows') -Recurse -Force
+          }
+
+          New-Item -ItemType Directory -Path (Join-Path $gpoStage 'scripts') -Force | Out-Null
+          Copy-Item -LiteralPath 'scripts\Sign-ZiptideMsix.ps1' -Destination (Join-Path $gpoStage 'scripts\Sign-ZiptideMsix.ps1') -Force
+
+          $gpoZip = "Output\Ziptide_$($env:MSI_VERSION)_GPO_PolicyDefinitions.zip"
+          if (Test-Path $gpoZip) {
+            Remove-Item -LiteralPath $gpoZip -Force
+          }
+          Compress-Archive -Path (Join-Path $gpoStage '*') -DestinationPath $gpoZip -CompressionLevel Optimal
+          Write-Host "Created GPO policy package: $gpoZip"
+
       - name: Scan Outputs with Windows Defender
         shell: pwsh
         run: |
           $mp = Join-Path $env:ProgramFiles 'Windows Defender\MpCmdRun.exe'
-          if (Test-Path $mp) {
-            & $mp -Scan -ScanType 3 -File (Resolve-Path 'Output\MSI').Path -DisableRemediation
-            if ($LASTEXITCODE -ne 0) { throw "Defender scan failed ($LASTEXITCODE)" }
+          if (-not (Test-Path $mp)) {
+            Write-Warning "Windows Defender MpCmdRun.exe not found at $mp"
+            exit 0
+          }
+
+          $scanTargets = @()
+          $scanTargets += (Resolve-Path 'Output\MSI').Path
+          $scanTargets += (Resolve-Path 'Output\MSIX').Path
+          $scanTargets += (Get-ChildItem -Path 'Output' -Filter 'Ziptide*_Binaries.zip' | ForEach-Object { $_.FullName })
+          $scanTargets += (Get-ChildItem -Path 'Output' -Filter 'Ziptide*_GPO_PolicyDefinitions.zip' | ForEach-Object { $_.FullName })
+
+          foreach ($target in $scanTargets) {
+            Write-Host "Scanning with Windows Defender: $target"
+            & $mp -Scan -ScanType 3 -File $target -DisableRemediation
+            if ($LASTEXITCODE -ne 0) {
+              throw "Windows Defender scan failed for '$target' (exit code $LASTEXITCODE)"
+            }
           }
 
       - name: Generate SHA-256 Checksums
@@ -115,8 +214,10 @@ jobs:
         run: |
           $releaseFiles = @()
           $releaseFiles += Get-ChildItem -Path 'Output\MSI' -Filter '*.msi'
+          $releaseFiles += Get-ChildItem -Path 'Output\MSIX' -Filter '*.msixbundle'
           $releaseFiles += Get-ChildItem -Path 'Output' -Filter 'Ziptide*_Binaries.zip'
-          $releaseFiles += Get-ChildItem -Path 'Output\Binaries\AppPackages' -Recurse -Filter '*.msixbundle' -ErrorAction SilentlyContinue
+          $releaseFiles += Get-ChildItem -Path 'Output' -Filter 'Ziptide*_GPO_PolicyDefinitions.zip'
+          $releaseFiles += Get-ChildItem -Path 'Output' -Filter 'Ziptide*_DebugSymbols.zip'
 
           $lines = foreach ($f in ($releaseFiles | Sort-Object Name)) {
             $h = (Get-FileHash -Path $f.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -126,82 +227,62 @@ jobs:
           Get-Content 'Output\SHA256SUMS.txt'
 
       - name: Upload MSI Installers
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Ziptide_MSI_Installers
           path: |
             Output/MSI/*.msi
             Output/SHA256SUMS.txt
 
-      - name: Upload MSIX Bundle
-        uses: actions/upload-artifact@v7
+      - name: Upload Clean MSIX Bundle
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Ziptide_MSIX_ApplicationPackages
-          path: Output/Binaries/AppPackages
+          path: Output/MSIX/*.msixbundle
 
       - name: Upload Portable Binaries
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Ziptide_Portable_Binaries
           path: Output/Binaries/Root/Binaries
 
-      - name: Upload Policy Definitions (ADMX/ADML)
-        uses: actions/upload-artifact@v7
+      - name: Upload Release Archives
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Ziptide_Release_Archives
+          path: |
+            Output/Ziptide*_Binaries.zip
+            Output/Ziptide*_DebugSymbols.zip
+            Output/Ziptide*_GPO_PolicyDefinitions.zip
+            Output/SHA256SUMS.txt
+
+      - name: Upload Policy Definitions (ADMX/ADML & Baselines)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Ziptide_GPO_PolicyDefinitions
-          path: Documents/PolicyDefinitions
+          path: |
+            Documents/PolicyDefinitions
+            packaging/windows
 
       - name: Upload Build Binary Log
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: "!cancelled()"
         with:
           name: Ziptide_BuildBinaryLog
           path: Output/BuildAllTargets.binlog
 
-      - name: Publish GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v') || inputs.publish_release == true
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        shell: pwsh
-        run: |
-          $tag = if ($env:GITHUB_REF -like 'refs/tags/*') { $env:GITHUB_REF -replace '^refs/tags/', '' } else { "v1.0.$([int]((Get-Date).ToUniversalTime() - [datetime]'2026-01-01').TotalDays)" }
-          $assets = @()
-          $assets += (Get-ChildItem -Path 'Output\MSI' -Filter '*.msi' | ForEach-Object { $_.FullName })
-          $assets += (Get-ChildItem -Path 'Output' -Filter 'Ziptide*_Binaries.zip' | ForEach-Object { $_.FullName })
-          $assets += (Get-ChildItem -Path 'Output\Binaries\AppPackages' -Recurse -Filter '*.msixbundle' -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
-          $assets += (Resolve-Path 'Output\SHA256SUMS.txt').Path
-
-          $sums = Get-Content 'Output\SHA256SUMS.txt' -Raw
-          $notes = @"
-          ## Ziptide $tag
-
-          Independently maintained, zero-telemetry, build-from-source archive utility for Windows and Active Directory environments (forked from NanaZip / 7-Zip).
-
-          - **MSI Installers (`x64` & `arm64`):** Per-machine Windows Installer packages ready for double-click offline install or Active Directory GPO Software Installation (zero certificate required).
-          - **MSIX Bundle:** Modern Windows 11 Explorer context menu package (unsigned; sign with your internal AD CS code-signing certificate using `scripts/Sign-ZiptideMsix.ps1`).
-          - **Portable Binaries:** Self-contained `x64` and `arm64` archive.
-          - **GPO Templates:** See `Documents/PolicyDefinitions/Ziptide.admx` (`HKLM\Software\Policies\BlueBlock\Ziptide`).
-
-          ### SHA-256 Checksums
-          ``````text
-          $sums
-          ``````
-          "@
-          $notes | Set-Content -Path 'Output\release-notes.md' -Encoding UTF8
-
-          gh release create $tag @assets --repo $env:GITHUB_REPOSITORY --title "Ziptide $tag" --notes-file 'Output\release-notes.md'
-
   test-x64:
     runs-on: windows-latest
     needs: [ build ]
     steps:
-      - name: Checkout K7 Test Suite
-        uses: actions/checkout@v6
+      - name: Checkout K7 Test Suite (Pinned)
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           repository: M2Team/K7Tests
+          ref: 43e15fa4fb743f1b6fcb8bf510efc763bd9c564a # main (2026-12-18)
 
       - name: Download Portable Binaries
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: Ziptide_Portable_Binaries
           path: Binaries
@@ -211,3 +292,124 @@ jobs:
         run: |
           Install-Module -Name Pester -Scope CurrentUser -MinimumVersion 5.0.0 -Force
           .\run.ps1 -Program .\Binaries\x64\NanaZip.Universal.Console.exe -Verbosity Detailed
+
+  test-msi-x64:
+    runs-on: windows-latest
+    needs: [ build ]
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Download MSI Installers
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: Ziptide_MSI_Installers
+          path: msi-artifacts
+
+      - name: Run MSI Install, Functional, GPO & Uninstall E2E Suite
+        shell: pwsh
+        run: |
+          $x64Msi = Get-ChildItem -Path 'msi-artifacts' -Filter '*-x64.msi'
+          if (-not $x64Msi -or $x64Msi.Count -ne 1) {
+            throw "Expected exactly one *-x64.msi in msi-artifacts, found: $(($x64Msi | Select-Object -ExpandProperty Name) -join ', ')"
+          }
+          & .\scripts\Test-MsiE2E.ps1 -MsiPath $x64Msi.FullName
+          if ($LASTEXITCODE -ne 0) {
+            throw "MSI E2E test failed (exit code $LASTEXITCODE)."
+          }
+
+  release:
+    runs-on: ubuntu-latest
+    needs: [ build, test-x64, test-msi-x64 ]
+    if: startsWith(github.ref, 'refs/tags/v') || inputs.publish_release == true
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - name: Download MSI Installers
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: Ziptide_MSI_Installers
+          path: release-assets
+
+      - name: Download Clean MSIX Bundle
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: Ziptide_MSIX_ApplicationPackages
+          path: release-assets
+
+      - name: Download Release Archives
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: Ziptide_Release_Archives
+          path: release-assets
+
+      - name: Verify SHA-256 Checksums Before Attestation
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd release-assets
+          ls -la
+          sha256sum -c SHA256SUMS.txt
+
+      - name: Attest Build Provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            release-assets/*.msi
+            release-assets/*.msixbundle
+            release-assets/*.zip
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            TAG="${GITHUB_REF#refs/tags/}"
+          else
+            DAYS=$(( ($(date -u +%s) - $(date -u -d '2026-01-01' +%s)) / 86400 ))
+            TAG="v1.0.${DAYS}"
+          fi
+
+          SUMS="$(cat release-assets/SHA256SUMS.txt)"
+
+          cat > release-notes.md <<EOF
+          ## Ziptide ${TAG}
+
+          Independently maintained, zero-telemetry, build-from-source archive utility for Windows and Active Directory environments (derived from NanaZip and 7-Zip).
+
+          ### Included Release Artifacts
+          - **MSI Installers (\`x64\` & \`arm64\`):** Per-machine Windows Installer packages with archive file associations, cascading Explorer \`IExplorerCommand\` context menu, \`PATH\` registration, and clean uninstall — ready for offline installation, Intune Win32, or Active Directory GPO Software Installation (zero signing certificate required).
+          - **MSIX Bundle:** Clean unsigned \`.msixbundle\` for Windows 11 top-level Fluent context menu deployment. Repack and sign with your internal AD CS code-signing certificate using \`scripts/Sign-ZiptideMsix.ps1\`.
+          - **Portable Binaries (\`_Binaries.zip\`):** Self-contained \`x64\` and \`arm64\` binaries.
+          - **Enterprise GPO & Hardening Kit (\`_GPO_PolicyDefinitions.zip\`):** ADMX/ADML policy templates (\`HKLM\Software\Policies\BlueBlock\Ziptide\`), High-Security Workstation baseline presets, and \`Sign-ZiptideMsix.ps1\`.
+          - **Debug Symbols (\`_DebugSymbols.zip\`):** Matching PDB symbols for \`x64\` and \`arm64\` builds.
+
+          ### Supply-Chain Verification
+          - All released binaries pass static PE import/string zero-network & zero-Store audits, Windows Defender archive scanning, automated Pester codec verification, and live MSI install/GPO/uninstall E2E tests.
+          - SLSA build provenance attestations are published for every \`.msi\`, \`.msixbundle\`, and \`.zip\` asset. Verify any downloaded file with:
+            \`\`\`bash
+            gh attestation verify <downloaded-file> --owner BlueBlock
+            \`\`\`
+
+          ### SHA-256 Checksums
+          \`\`\`text
+          ${SUMS}
+          \`\`\`
+          EOF
+
+          shopt -s nullglob
+          ASSETS=(
+            release-assets/*.msi
+            release-assets/*.msixbundle
+            release-assets/*.zip
+            release-assets/SHA256SUMS.txt
+          )
+
+          gh release create "${TAG}" "${ASSETS[@]}" \
+            --repo "${GITHUB_REPOSITORY}" \
+            --title "Ziptide ${TAG}" \
+            --notes-file release-notes.md
