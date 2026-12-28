@@ -1,0 +1,28 @@
+[package]
+name = "ziptide-tui"
+version = "1.2.0"
+edition = "2021"
+license = "MIT"
+description = "Keyboard-first, Omarchy-themed, zero-network terminal UI for Ziptide"
+repository = "https://github.com/BlueBlock/Ziptide"
+
+[lib]
+name = "ziptide_tui"
+path = "src/lib.rs"
+
+[[bin]]
+name = "ziptide-tui"
+path = "src/main.rs"
+
+[dependencies]
+crossterm = "0.28"
+ratatui = { version = "0.29", default-features = false, features = ["crossterm"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+panic = "abort"
+strip = "symbols"

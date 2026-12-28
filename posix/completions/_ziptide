@@ -8,6 +8,7 @@ _ziptide() {
     commands=(
         'a:Add files to archive'
         'b:Benchmark'
+        'browse:Open interactive keyboard-first TUI (ziptide-tui)'
         'd:Delete files from archive'
         'e:Extract files from archive (without directory names)'
         'h:Calculate hash values for files'

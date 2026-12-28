@@ -8,7 +8,7 @@ _ziptide()
     cur="${COMP_WORDS[COMP_CWORD]}"
     prev="${COMP_WORDS[COMP_CWORD-1]}"
 
-    local commands="a b d e h i l rn t u x"
+    local commands="a b browse d e h i l rn t u x"
     local top_flags="--version -V --policy-status -h --help"
     local switches="-aoa -aos -aot -aou -bb0 -bb1 -bb2 -bb3 -bd -bt -m -mmt -mx -o -p -r -r- -r0 -scsUTF-8 -slf -snl -snld -snz0 -snz1 -snz2 -so -si -slt -spf -spf2 -t -t7z -tzip -ttar -tgzip -tbzip2 -txz -tzstd -tbr -tlz4 -tlz5 -v -w -x -y"
 

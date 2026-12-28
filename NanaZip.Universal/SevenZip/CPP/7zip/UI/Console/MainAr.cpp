@@ -22,8 +22,15 @@
 #include <K7Base.h>
 #ifndef _WIN32
 #include <Mile.Project.Version.h>
+#include <limits.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
+#include <vector>
+#include <string>
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+#endif
 #endif
 // **************** NanaZip Modification End ****************
 
@@ -109,6 +116,85 @@ static inline bool CheckIsa()
   */
 }
 
+#ifndef _WIN32
+static std::string GetPosixSelfExePath(const char* argv0)
+{
+#if defined(__linux__)
+    char buf[PATH_MAX];
+    const ssize_t n = ::readlink("/proc/self/exe", buf, sizeof(buf) - 1);
+    if (n > 0)
+    {
+        buf[n] = '\0';
+        return std::string(buf);
+    }
+#elif defined(__APPLE__)
+    uint32_t sz = 0;
+    _NSGetExecutablePath(NULL, &sz);
+    if (sz > 0)
+    {
+        std::string raw(sz, '\0');
+        if (_NSGetExecutablePath(raw.data(), &sz) == 0)
+        {
+            char resolved[PATH_MAX];
+            if (::realpath(raw.c_str(), resolved) != NULL)
+            {
+                return std::string(resolved);
+            }
+            return std::string(raw.c_str());
+        }
+    }
+#endif
+    return argv0 ? std::string(argv0) : std::string("ziptide");
+}
+
+static bool TryExecZiptideTui(int numArgs, char* args[], bool explicitBrowse)
+{
+    const std::string selfPath = GetPosixSelfExePath(numArgs > 0 ? args[0] : "ziptide");
+    std::string siblingTui;
+    const size_t slash = selfPath.find_last_of('/');
+    if (slash != std::string::npos)
+    {
+        siblingTui = selfPath.substr(0, slash + 1) + "ziptide-tui";
+    }
+
+    const bool hasSibling = !siblingTui.empty() && ::access(siblingTui.c_str(), X_OK) == 0;
+    if (!explicitBrowse && !hasSibling)
+    {
+        return false;
+    }
+
+    std::vector<std::string> execArgs;
+    execArgs.push_back(hasSibling ? siblingTui : std::string("ziptide-tui"));
+    execArgs.push_back("--engine");
+    execArgs.push_back(selfPath);
+    if (explicitBrowse)
+    {
+        for (int i = 2; i < numArgs; ++i)
+        {
+            execArgs.push_back(args[i]);
+        }
+    }
+
+    std::vector<char*> cArgs;
+    cArgs.reserve(execArgs.size() + 1);
+    for (auto& s : execArgs)
+    {
+        cArgs.push_back(s.data());
+    }
+    cArgs.push_back(NULL);
+
+    if (hasSibling)
+    {
+        ::execv(siblingTui.c_str(), cArgs.data());
+    }
+    else
+    {
+        ::execvp("ziptide-tui", cArgs.data());
+    }
+    return false;
+}
+#endif
+
 // **************** NanaZip Modification Start ****************
 void NanaZipInitialize()
 {
@@ -185,6 +271,35 @@ int Z7_CDECL main
   NT_CHECK
 
   // **************** NanaZip Modification Start ****************
+#ifndef _WIN32
+  // Check enterprise policy fail-closed BEFORE handing off `ziptide browse` or
+  // interactive no-args TTY launch to `ziptide-tui` (prior to seccomp blocking execve).
+  if ((numArgs >= 2 && strcmp(args[1], "browse") == 0) ||
+      (numArgs == 1 && ::isatty(STDIN_FILENO) && ::isatty(STDOUT_FILENO)))
+  {
+    if (MO_RESULT_SUCCESS_OK != ::K7BaseInitialize())
+    {
+      ::FlushStreams();
+      *g_ErrStream << "K7BaseInitialize Failed";
+      const char* posixErr = ::K7BasePosixGetInitError();
+      if (posixErr && *posixErr)
+      {
+        *g_ErrStream << ": " << posixErr;
+      }
+      *g_ErrStream << ::endl;
+      ::exit(1);
+    }
+    const bool explicitBrowse = (numArgs >= 2 && strcmp(args[1], "browse") == 0);
+    TryExecZiptideTui(numArgs, args, explicitBrowse);
+    if (explicitBrowse)
+    {
+      *g_ErrStream
+          << "ERROR: ziptide-tui was not found alongside ziptide or on PATH."
+          << ::endl;
+      return NExitCode::kFatalError;
+    }
+  }
+#endif
   ::NanaZipInitialize();
 #ifndef _WIN32
   if (numArgs >= 2)

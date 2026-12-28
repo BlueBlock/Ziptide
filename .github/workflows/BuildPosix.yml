@@ -1,4 +1,4 @@
-name: Build Ziptide POSIX (Linux & macOS)
+name: Build Ziptide Cross-Platform (Linux, macOS & TUI)
 
 on:
   push:
@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   build-linux:
-    name: Linux (${{ matrix.arch }})
+    name: Linux CLI + TUI (${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -31,13 +31,18 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
+      - name: Install Rust toolchain (stable)
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          components: clippy
+
       - name: Install build dependencies
         run: |
           sudo apt-get update -qq
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
             cmake ninja-build g++ pkg-config libssl-dev
 
-      - name: Configure & Build (Release)
+      - name: Configure & Build POSIX CLI (Release)
         run: |
           cmake -S posix -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
           cmake --build build -j"$(nproc)"
@@ -48,7 +53,22 @@ jobs:
       - name: Run POSIX E2E, Policy, xattr & Zero-Network Audit Suite
         run: bash posix/tests/run_posix_tests.sh build/ziptide
 
-      - name: Package Release Tarball
+      - name: Build, Lint & Test Ziptide TUI (ziptide-tui)
+        env:
+          RUSTFLAGS: "-C link-arg=-Wl,-z,relro -C link-arg=-Wl,-z,now"
+          RUSTDOCFLAGS: "-D warnings"
+        run: |
+          set -euo pipefail
+          ENGINE_BIN="$(pwd)/build/ziptide"
+          cd tui
+          ZIPTIDE_TEST_ENGINE="${ENGINE_BIN}" cargo test --all-targets --locked
+          cargo clippy --all-targets --locked -- -D warnings
+          cargo doc --lib --no-deps --locked
+          cargo build --release --locked
+          cd ..
+          bash posix/tests/audit_zero_network.sh tui/target/release/ziptide-tui
+
+      - name: Package Release Tarball (CLI + TUI)
         env:
           TARGET_ARCH: ${{ matrix.arch }}
         run: |
@@ -57,9 +77,13 @@ jobs:
           PKG="ziptide-${VER}-linux-${TARGET_ARCH}"
           mkdir -p "dist/${PKG}"
           cmake --install build --prefix "dist/${PKG}"
+          install -m 0755 tui/target/release/ziptide-tui "dist/${PKG}/bin/ziptide-tui"
           strip --strip-unneeded "dist/${PKG}/bin/ziptide"
-          # Re-run zero-network & ELF hardening audit on stripped release binary
+          # Verify zero-network & ELF hardening on both shipped binaries
           bash posix/tests/audit_zero_network.sh "dist/${PKG}/bin/ziptide"
+          bash posix/tests/audit_zero_network.sh "dist/${PKG}/bin/ziptide-tui"
+          # Verify seamless `ziptide browse` handoff to sibling `ziptide-tui`
+          "dist/${PKG}/bin/ziptide" browse --version | grep -q '^ziptide-tui '
           cp License.md ReadMe.md Security.md "dist/${PKG}/"
           mkdir -p release-assets
           tar -C dist -czf "release-assets/${PKG}.tar.gz" "${PKG}"
@@ -74,11 +98,17 @@ jobs:
           if-no-files-found: error
 
   build-macos:
-    name: macOS (Universal2 arm64 + x86_64)
+    name: macOS CLI + TUI (Universal2 arm64 + x86_64)
     runs-on: macos-15
     steps:
       - name: Checkout repository
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Install Rust toolchain (arm64 + x86_64)
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+          components: clippy
 
       - name: Ensure Ninja is available
         run: |
@@ -86,7 +116,7 @@ jobs:
             brew install ninja
           fi
 
-      - name: Build arm64 slice (Release)
+      - name: Build CLI arm64 slice (Release)
         run: |
           cmake -S posix -B build-arm64 -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
@@ -94,7 +124,7 @@ jobs:
             -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0
           cmake --build build-arm64 -j"$(sysctl -n hw.ncpu)"
 
-      - name: Build x86_64 slice (Release)
+      - name: Build CLI x86_64 slice (Release)
         run: |
           cmake -S posix -B build-x86_64 -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
@@ -103,7 +133,7 @@ jobs:
             -DZIPTIDE_BUILD_TESTS=OFF
           cmake --build build-x86_64 -j"$(sysctl -n hw.ncpu)"
 
-      - name: Create Universal2 Binary & Verify Slices
+      - name: Create Universal2 CLI Binary & Verify Slices
         run: |
           set -euo pipefail
           mkdir -p build-universal
@@ -118,7 +148,30 @@ jobs:
       - name: Run POSIX E2E, Quarantine xattr & Zero-Network Audit Suite
         run: bash posix/tests/run_posix_tests.sh build-universal/ziptide
 
-      - name: Package Release Tarball
+      - name: Build Universal2 Ziptide TUI (arm64 + x86_64) & Test
+        env:
+          MACOSX_DEPLOYMENT_TARGET: "13.0"
+          RUSTDOCFLAGS: "-D warnings"
+        run: |
+          set -euo pipefail
+          ENGINE_BIN="$(pwd)/build-universal/ziptide"
+          cd tui
+          ZIPTIDE_TEST_ENGINE="${ENGINE_BIN}" cargo test --all-targets --locked
+          cargo clippy --all-targets --locked -- -D warnings
+          cargo doc --lib --no-deps --locked
+          cargo build --release --locked --target aarch64-apple-darwin
+          cargo build --release --locked --target x86_64-apple-darwin
+          cd ..
+          lipo -create \
+            tui/target/aarch64-apple-darwin/release/ziptide-tui \
+            tui/target/x86_64-apple-darwin/release/ziptide-tui \
+            -output build-universal/ziptide-tui
+          chmod +x build-universal/ziptide-tui
+          lipo -info build-universal/ziptide-tui | grep -q 'arm64'
+          lipo -info build-universal/ziptide-tui | grep -q 'x86_64'
+          bash posix/tests/audit_zero_network.sh build-universal/ziptide-tui
+
+      - name: Package Release Tarball (CLI + TUI)
         run: |
           set -euo pipefail
           VER="$(build-universal/ziptide --version | awk '{print $2}')"
@@ -126,9 +179,13 @@ jobs:
           mkdir -p "dist/${PKG}"
           cmake --install build-arm64 --prefix "dist/${PKG}"
           cp build-universal/ziptide "dist/${PKG}/bin/ziptide"
+          cp build-universal/ziptide-tui "dist/${PKG}/bin/ziptide-tui"
           strip -x "dist/${PKG}/bin/ziptide"
-          # Re-run zero-network & PIE audit on final stripped Universal2 binary
+          # Re-run zero-network & PIE audit on final shipped Universal2 binaries
           bash posix/tests/audit_zero_network.sh "dist/${PKG}/bin/ziptide"
+          bash posix/tests/audit_zero_network.sh "dist/${PKG}/bin/ziptide-tui"
+          # Verify seamless `ziptide browse` handoff to sibling `ziptide-tui`
+          "dist/${PKG}/bin/ziptide" browse --version | grep -q '^ziptide-tui '
           cp License.md ReadMe.md Security.md "dist/${PKG}/"
           mkdir -p release-assets
           tar -C dist -czf "release-assets/${PKG}.tar.gz" "${PKG}"
@@ -142,9 +199,79 @@ jobs:
           path: release-assets/*
           if-no-files-found: error
 
-  attest-posix:
-    name: Attest POSIX Release Tarballs
-    needs: [ build-linux, build-macos ]
+  build-windows-tui:
+    name: Windows TUI (${{ matrix.arch }})
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            target: x86_64-pc-windows-msvc
+          - arch: arm64
+            target: aarch64-pc-windows-msvc
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Install Rust toolchain (${{ matrix.target }})
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          targets: ${{ matrix.target }}
+          components: clippy
+
+      - name: Build, Test & Audit Windows TUI
+        shell: pwsh
+        env:
+          RUST_TARGET: ${{ matrix.target }}
+          TARGET_ARCH: ${{ matrix.arch }}
+          RUSTDOCFLAGS: "-D warnings"
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Push-Location tui
+          try {
+            if ($env:TARGET_ARCH -eq 'x64') {
+              cargo test --all-targets --locked
+              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+              cargo clippy --all-targets --locked -- -D warnings
+              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+              cargo doc --lib --no-deps --locked
+              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            }
+            cargo build --release --locked --target $env:RUST_TARGET
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } finally {
+            Pop-Location
+          }
+          $binDir = "tui/target/$($env:RUST_TARGET)/release"
+          $binPath = Join-Path $binDir 'ziptide-tui.exe'
+          if ($env:TARGET_ARCH -eq 'x64') {
+            $ver = (& $binPath --version)
+            Write-Host "Built: $ver"
+            if ($ver -notmatch '^ziptide-tui ') { throw "Unexpected version output: $ver" }
+          }
+          & ./scripts/Test-BinaryHygiene.ps1 -Paths $binPath
+          $pkgDir = "release-assets/ziptide-tui-windows-$($env:TARGET_ARCH)"
+          New-Item -ItemType Directory -Force -Path $pkgDir | Out-Null
+          Copy-Item -LiteralPath $binPath -Destination $pkgDir -Force
+          Copy-Item -LiteralPath License.md, ReadMe.md, Security.md -Destination $pkgDir -Force
+          $zipPath = "release-assets/ziptide-tui-windows-$($env:TARGET_ARCH).zip"
+          Compress-Archive -Path "$pkgDir/*" -DestinationPath $zipPath -Force
+          $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $zipPath).Hash.ToLowerInvariant()
+          "$hash  $(Split-Path -Leaf $zipPath)" | Set-Content -Encoding ascii "$zipPath.sha256"
+
+      - name: Upload Windows TUI Artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ziptide-tui-windows-${{ matrix.arch }}
+          path: |
+            release-assets/*.zip
+            release-assets/*.sha256
+          if-no-files-found: error
+
+  attest-cross-platform:
+    name: Attest Cross-Platform Release Archives
+    needs: [ build-linux, build-macos, build-windows-tui ]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
@@ -152,14 +279,14 @@ jobs:
       id-token: write
       attestations: write
     steps:
-      - name: Download POSIX Artifacts
+      - name: Download Cross-Platform Artifacts
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: ziptide-*
-          path: posix-assets
+          path: cross-platform-assets
           merge-multiple: true
 
       - name: Attest Build Provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: 'posix-assets/*.tar.gz'
+          subject-path: 'cross-platform-assets/*.{tar.gz,zip}'

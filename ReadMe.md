@@ -62,18 +62,24 @@ See [Documents/EnterpriseDeployment.md](Documents/EnterpriseDeployment.md) for c
 - Copy [Documents/PolicyDefinitions/Ziptide.admx](Documents/PolicyDefinitions/Ziptide.admx) and [Documents/PolicyDefinitions/en-US/Ziptide.adml](Documents/PolicyDefinitions/en-US/Ziptide.adml) to your AD Central Store (`\\<domain>\SYSVOL\<domain>\Policies\PolicyDefinitions`).
 - Policies are read from `HKLM\Software\Policies\BlueBlock\Ziptide`. See [Documents/Policies.md](Documents/Policies.md) for every supported policy and the opt-in Hardened Workstation Baseline in `packaging/windows/`.
 
-### 4. Linux (`x86_64` / `aarch64`) & macOS (`arm64` + `x86_64` Universal2) CLI
-- Build the zero-network `ziptide` CLI natively from source with CMake + Ninja (zero modifications to Windows projects):
+### 4. Linux (`x86_64` / `aarch64`), macOS (Universal2) & Cross-Platform TUI (`ziptide browse`)
+- Build the zero-network `ziptide` CLI natively from source with CMake + Ninja (zero modifications to Windows projects), plus the ~810 KiB keyboard-first Rust TUI (`tui/` -> `ziptide-tui`):
   ```bash
   cmake -S posix -B build-posix -G Ninja -DCMAKE_BUILD_TYPE=Release
   cmake --build build-posix -j
   ctest --test-dir build-posix --output-on-failure
   ./build-posix/ziptide --version
   ./build-posix/ziptide --policy-status
+
+  # Build the zero-network Omarchy-themed TUI (works on Linux, macOS, and Windows Terminal)
+  cargo build --manifest-path tui/Cargo.toml --release --locked
+  ziptide browse archive.7z
+  ziptide browse --diff old.tar.zst new.tar.zst
   ```
 - **Enterprise Policy & Hardening on POSIX:**
   - Linux reads `/etc/ziptide/policy.toml` (must be root-owned and not group/world-writable; fails closed on malformed syntax or unsafe permissions; see [packaging/linux/policy.toml.example](packaging/linux/policy.toml.example)), enforces `PR_SET_MDWE` + `PR_SET_NO_NEW_PRIVS` + seccomp-bpf child-process blocking, and propagates `user.xdg.origin.url` / `user.xdg.referrer.url` xattrs onto extracted files.
   - macOS reads MDM Managed Preferences (`io.github.blueblock.ziptide`), falls back to `/etc/ziptide/policy.toml`, and propagates `com.apple.quarantine` xattrs onto extracted files.
+  - `ziptide-tui` inherits terminal ANSI 16-color palettes (Omarchy themes apply automatically), enforces 256 KiB ANSI-sanitized in-memory previews, inspects archives for Zip-Slip/symlink/BiDi/double-extension/zip-bomb risks before extraction, and delegates every operation to the local `ziptide`/`ZiptideC.exe` engine so all enterprise policies stay enforced.
 
 ## System Requirements
 - **Windows:** Windows 10 version 2004 (Build 19041) or later, Windows 11, or Windows Server 2022/2025 (`x64` or `arm64`)

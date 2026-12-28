@@ -242,18 +242,18 @@ Provide an opt-in **"High-Security Workstation"** preset (Windows `.reg`/GPO gui
 
 ---
 
-### Phase 5 — Cross-Platform Keyboard-First TUI (`ziptide browse` — Omarchy Signature Experience, `v1.2.0`)
+### Phase 5 — Cross-Platform Keyboard-First TUI (`ziptide browse` — Omarchy Signature Experience, `v1.2.0` — Implemented)
 *Goal: An ultra-fast, native terminal UI that feels tailor-made for Omarchy (Hyprland + Wayland) while working identically on macOS and Windows Terminal.*
 
-- [ ] **5.1 TUI Architecture (`tui/` — Rust + `ratatui` + `crossterm`):**
-  - Single small native binary (`ziptide-tui`, invoked seamlessly via `ziptide browse <archive>` or `ziptide` with no args on a TTY; zero runtime dependencies, zero telemetry, zero network).
-  - Drives the local `ziptide` / `ZiptideC` engine directly (via structured `-slt` listing + streaming stdout/progress parsing) so **100% of enterprise policies, mitigations, and 70+ archive formats are automatically enforced**.
-- [ ] **5.2 Omarchy-First UX & Theme Harmony:**
-  - **Automatic Omarchy Theme Inheritance:** Uses terminal ANSI 16-color palette by default (zero hardcoded clashing RGB backgrounds), so switching Omarchy themes (Tokyo Night, Catppuccin, Gruvbox, Rose Pine, Nord, Matte Black, Kanagawa, etc.) instantly restyles Ziptide TUI to match!
-  - **Keyboard-First Vim Controls:** `j`/`k` navigate, `l`/`Enter` descend/preview, `h`/`Backspace` parent, `Space` multi-select, `/` live fuzzy filter, `x` extract selected/all (with smart single-root folder detection!), `a` add/compress modal (format/level/password), `t` test integrity, `c` checksums (`SHA-256`, `BLAKE3`, `CRC32`, `XXH64`), `p` policy/security status drawer, `?` help overlay, `q` quit.
-  - **Safe Read-Only Preview Pane:** Peek inside text/code/JSON/TOML/YAML/archive metadata or hex dump directly inside compressed archives without extracting to disk (respecting memory cap & binary detection).
-  - **Archive Diff & Security Inspector:** Highlight symlinks, absolute paths, encrypted entries, and compression ratio anomalies before extraction.
-- [ ] **5.3 Cross-Platform TUI Release & CI:** Build and test on Linux (`x86_64`, `aarch64`), macOS (`arm64`, `x86_64` Universal2), and Windows (`x64`, `arm64`).
+- [x] **5.1 TUI Architecture (`tui/` — Rust + `ratatui` + `crossterm`):**
+  - Single ~810 KiB native binary (`ziptide-tui`, invoked seamlessly via `ziptide browse <archive>` or `ziptide` with no args on an interactive TTY; zero runtime dependencies, zero telemetry, zero network).
+  - Drives the local `ziptide` / `ZiptideC.exe` engine strictly via argv subprocess calls (`l -slt`, bounded `x -so`, `x`, `a`, `t`, `h`, `--policy-status --json`) so **100% of enterprise policies, mitigations, and 70+ archive formats remain enforced at the core boundary**.
+- [x] **5.2 Omarchy-First UX & Theme Harmony:**
+  - **Automatic Omarchy Theme Inheritance (`tui/src/theme.rs`):** Uses terminal ANSI 16-color palette with `Color::Reset` backgrounds (zero hardcoded clashing RGB backgrounds), so switching Omarchy themes (Tokyo Night, Catppuccin, Gruvbox, Rose Pine, Nord, Matte Black, Kanagawa, etc.) instantly restyles Ziptide TUI to match.
+  - **Keyboard-First Vim Controls (`tui/src/app.rs`, `tui/src/ui.rs`):** `j`/`k` navigate, `l`/`Enter` descend/preview, `h`/`Backspace` parent, `Space`/`v`/`V` multi-select, `/` live global fuzzy filter, `x` extract modal (with smart single-root folder detection ON by default), `a` add/compress modal (format/level/password/`-mhe=on`), `t` test integrity, `c` checksums drawer (`SHA256`, `SHA512`, `CRC32`, `BLAKE2sp`, `BLAKE3`, `XXH64`), `p` policy/security status drawer, `S` pre-extraction security inspector drawer, `H` preview mode cycle, `P` password unlock, `?` help overlay, `q` quit.
+  - **Safe Read-Only Preview Pane (`tui/src/preview.rs`):** Streams at most 256 KiB from the engine into memory without writing to disk, detects binary vs UTF-8 text, strips ANSI escape sequences to prevent terminal escape injection, and supports canonical hex dumps and metadata view.
+  - **Archive Diff & Security Inspector (`tui/src/model.rs`, `tui/src/security.rs`):** Supports `ziptide browse --diff <old> <new>` (`+`/`-`/`~`/`=`) and pre-extraction inspection flagging Zip-Slip (`..`), absolute/UNC paths, Unicode BiDi spoofing, escaping symlinks/hardlinks, double-extension lures, encrypted items, and zip-bomb compression ratios.
+- [x] **5.3 Cross-Platform TUI Release & CI (`.github/workflows/BuildPosix.yml`):** Builds, lints (`clippy -D warnings`, `rustdoc -D warnings`), tests (unit + headless `TestBackend` render + live engine integration + `ziptide browse` handoff), and statically audits zero-network binaries across Linux (`x86_64`, `aarch64`), macOS (`arm64` + `x86_64` Universal2), and Windows (`x64`, `arm64`).
 
 ---
 

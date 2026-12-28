@@ -3,6 +3,7 @@
 
 complete -c ziptide -f -n "__fish_use_subcommand" -a "a" -d "Add files to archive"
 complete -c ziptide -f -n "__fish_use_subcommand" -a "b" -d "Benchmark"
+complete -c ziptide -f -n "__fish_use_subcommand" -a "browse" -d "Open interactive keyboard-first TUI"
 complete -c ziptide -f -n "__fish_use_subcommand" -a "d" -d "Delete files from archive"
 complete -c ziptide -f -n "__fish_use_subcommand" -a "e" -d "Extract files (without directory names)"
 complete -c ziptide -f -n "__fish_use_subcommand" -a "h" -d "Calculate hash values for files"
