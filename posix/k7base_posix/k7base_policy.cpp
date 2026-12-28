@@ -475,7 +475,10 @@ namespace
     }
 
 #ifdef __APPLE__
-    constexpr CFStringRef kMacOsAppId = CFSTR("io.github.blueblock.ziptide");
+    CFStringRef MacOsAppId()
+    {
+        return CFSTR("io.github.blueblock.ziptide");
+    }
 
     bool ReadCfString(CFStringRef str, std::string& out)
     {
@@ -496,13 +499,14 @@ namespace
 
     CFPropertyListRef CopyPrefEitherKey(const char* pascal_key, const char* snake_key)
     {
+        CFStringRef app_id = MacOsAppId();
         CFStringRef k1 = CFStringCreateWithCString(kCFAllocatorDefault, pascal_key, kCFStringEncodingUTF8);
-        CFPropertyListRef val = k1 ? CFPreferencesCopyAppValue(k1, kMacOsAppId) : nullptr;
+        CFPropertyListRef val = k1 ? CFPreferencesCopyAppValue(k1, app_id) : nullptr;
         if (k1) CFRelease(k1);
         if (val) return val;
 
         CFStringRef k2 = CFStringCreateWithCString(kCFAllocatorDefault, snake_key, kCFStringEncodingUTF8);
-        val = k2 ? CFPreferencesCopyAppValue(k2, kMacOsAppId) : nullptr;
+        val = k2 ? CFPreferencesCopyAppValue(k2, app_id) : nullptr;
         if (k2) CFRelease(k2);
         return val;
     }
