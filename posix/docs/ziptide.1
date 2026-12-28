@@ -1,0 +1,171 @@
+.TH ZIPTIDE 1 "2026-12-28" "Ziptide" "User Commands"
+.SH NAME
+ziptide \- hardened, zero-telemetry, enterprise-ready archive utility
+.SH SYNOPSIS
+.B ziptide
+.I command
+[\fIswitches\fR...]
+.I archive_name
+[\fIfile_names\fR...]
+.br
+.B ziptide --version
+.br
+.B ziptide --policy-status
+[\fB--json\fR]
+.SH DESCRIPTION
+.B ziptide
+is an independently maintained, zero-telemetry, zero-network archive engine
+based on NanaZip and 7-Zip with modern codecs (Zstandard, Brotli, LZ4, LZ5,
+Lizard) and built-in enterprise security policies.
+.PP
+On Linux and macOS,
+.B ziptide
+enforces OS-level exploit mitigations at startup, honors root-owned system
+policy files or macOS MDM Managed Preferences, and propagates browser
+origin/quarantine extended attributes onto extracted files.
+.SH COMMANDS
+.TP
+.B a
+Add files to an archive.
+.TP
+.B b
+Run compression/decompression benchmark.
+.TP
+.B d
+Delete files from an archive.
+.TP
+.B e
+Extract files from an archive without directory paths.
+.TP
+.B h
+Calculate cryptographic and checksum hashes for files.
+.TP
+.B i
+Display supported archive formats, codecs, hashers, and active security policy.
+.TP
+.B l
+List contents of an archive (use \fB\-slt\fR for technical metadata).
+.TP
+.B rn
+Rename files inside an archive.
+.TP
+.B t
+Test integrity of an archive.
+.TP
+.B u
+Update files in an archive.
+.TP
+.B x
+Extract files with full paths.
+.SH DIAGNOSTIC FLAGS
+.TP
+.B \-\-version\fR, \fB\-V
+Print the Ziptide version and target CPU architecture and exit.
+.TP
+.B \-\-policy-status\fR [\fB\-\-json\fR]
+Display the active enterprise policy source, handler/codec allowlists and
+blocklists, extraction safety caps, origin/quarantine propagation mode, and
+kernel mitigation status (text or JSON).
+.SH COMMON SWITCHES
+.TP
+.B \-t\fIType\fR
+Specify archive type (e.g., \fB\-t7z\fR, \fB\-tzip\fR, \fB\-ttar\fR, \fB\-tzstd\fR, \fB\-tbr\fR, \fB\-tlz4\fR, \fB\-tlz5\fR, \fB\-txz\fR).
+.TP
+.B \-o\fIDirectory\fR
+Set output directory for extraction.
+.TP
+.B \-m\fIParameters\fR
+Set compression method parameters (e.g., \fB\-mx=9\fR, \fB\-mmt=4\fR).
+.TP
+.B \-p\fIPassword\fR
+Set archive encryption/decryption password.
+.TP
+.B \-snz\fI{0|1|2}\fR
+Control origin/quarantine extended attribute propagation when not locked by
+enterprise policy: \fB0\fR (off), \fB1\fR (all files, default), \fB2\fR (unsafe/executable/document types).
+.TP
+.B \-y
+Assume Yes on all interactive prompts.
+.SH SECURITY AND ENTERPRISE POLICY
+.SS Linux Policy File
+On Linux,
+.B ziptide
+reads
+.I /etc/ziptide/policy.toml
+at startup. Before parsing, the open file descriptor is verified with
+.BR fstat (2)
+(opened with
+.BR O_NOFOLLOW )
+to ensure it is a regular file owned by
+.B uid 0
+and not writable by group or others (\fB(mode & 0022) == 0\fR).
+If the file does not exist, hardened defaults apply. If the file exists with
+unsafe ownership/permissions or malformed TOML syntax,
+.B ziptide
+fails closed and exits with a non-zero status.
+.SS macOS Managed Preferences
+On macOS,
+.B ziptide
+reads Managed Preferences from domain
+.B io.github.blueblock.ziptide
+via
+.BR CFPreferencesCopyAppValue ,
+falling back to
+.I /etc/ziptide/policy.toml
+when no managed keys are present.
+.SS Runtime Mitigations
+By default (unless overridden by enterprise policy):
+.IP \(bu 2
+Linux calls
+.B prctl(PR_SET_MDWE, PR_MDWE_REFUSE_EXEC_GAIN)
+to block dynamic executable memory mappings (with graceful fallback on kernels
+older than 6.3).
+.IP \(bu 2
+Linux sets
+.B PR_SET_NO_NEW_PRIVS
+and installs a minimal seccomp-bpf filter rejecting
+.BR execve (2),
+.BR execveat (2),
+.BR fork (2),
+and
+.BR vfork (2)
+with
+.B EPERM
+while permitting multithreaded codecs.
+.SS Origin / Quarantine Propagation
+When extracting an archive downloaded from the internet,
+.B ziptide
+copies Linux
+.B user.xdg.origin.url
+and
+.B user.xdg.referrer.url
+extended attributes (or macOS
+.B com.apple.quarantine
+) onto extracted regular files according to the active
+.B write_zone_id_extract
+policy. Filesystems without xattr support emit a single non-fatal warning.
+.SH FILES
+.TP
+.I /etc/ziptide/policy.toml
+System-wide enterprise security policy (must be root-owned, mode 0644 or stricter).
+.SH EXIT STATUS
+.TP
+.B 0
+Normal completion (no errors).
+.TP
+.B 1
+Warning (non-fatal errors) or policy initialization failure.
+.TP
+.B 2
+Fatal error (including blocked handler/codec, blocked symlink, or extraction size/ratio cap exceeded).
+.TP
+.B 7
+Command line error.
+.TP
+.B 8
+Insufficient memory.
+.TP
+.B 255
+User interrupted operation.
+.SH SEE ALSO
+https://github.com/BlueBlock/Ziptide

@@ -20,6 +20,11 @@
 
 // **************** NanaZip Modification Start ****************
 #include <K7Base.h>
+#ifndef _WIN32
+#include <Mile.Project.Version.h>
+#include <stdlib.h>
+#include <string.h>
+#endif
 // **************** NanaZip Modification End ****************
 
 using namespace NWindows;
@@ -111,9 +116,21 @@ void NanaZipInitialize()
     {
         ::FlushStreams();
         *g_ErrStream
-            << "K7BaseInitialize Failed"
+            << "K7BaseInitialize Failed";
+#ifndef _WIN32
+        const char* posixErr = ::K7BasePosixGetInitError();
+        if (posixErr && *posixErr)
+        {
+            *g_ErrStream << ": " << posixErr;
+        }
+#endif
+        *g_ErrStream
             << ::endl;
+#ifdef _WIN32
         ::ExitProcess(1);
+#else
+        ::exit(1);
+#endif
     }
 
     if (MO_RESULT_SUCCESS_OK != ::K7BaseDisableDynamicCodeGeneration())
@@ -124,6 +141,7 @@ void NanaZipInitialize()
             << ::endl;
     }
 
+#ifdef _WIN32
     if (K7_BASE_SANDBOX_MODE_DISABLED == ::K7BaseGetSandboxModePolicy())
     {
         if (MO_RESULT_SUCCESS_OK != ::K7BaseDisableChildProcessCreation())
@@ -134,6 +152,15 @@ void NanaZipInitialize()
                 << ::endl;
         }
     }
+#else
+    if (MO_RESULT_SUCCESS_OK != ::K7BaseDisableChildProcessCreation())
+    {
+        ::FlushStreams();
+        *g_ErrStream
+            << "K7BaseDisableChildProcessCreation Failed"
+            << ::endl;
+    }
+#endif
 }
 // **************** NanaZip Modification End ****************
 
@@ -159,6 +186,34 @@ int Z7_CDECL main
 
   // **************** NanaZip Modification Start ****************
   ::NanaZipInitialize();
+#ifndef _WIN32
+  if (numArgs >= 2)
+  {
+    if (numArgs == 2 &&
+        (strcmp(args[1], "--version") == 0 || strcmp(args[1], "-V") == 0))
+    {
+      *g_StdStream
+          << "Ziptide " MILE_PROJECT_VERSION_UTF8_STRING " (" MY_CPU_NAME ")"
+          << endl;
+      return 0;
+    }
+    if (strcmp(args[1], "--policy-status") == 0)
+    {
+      MO_BOOL jsonMode = MO_FALSE;
+      if (numArgs == 3 && strcmp(args[2], "--json") == 0)
+      {
+        jsonMode = MO_TRUE;
+      }
+      else if (numArgs > 2)
+      {
+        *g_ErrStream << "Usage: ziptide --policy-status [--json]" << endl;
+        return NExitCode::kUserError;
+      }
+      ::K7BasePosixPrintPolicyStatus(jsonMode);
+      return 0;
+    }
+  }
+#endif
   // **************** NanaZip Modification End ****************
 
   NConsoleClose::CCtrlHandlerSetter ctrlHandlerSetter;

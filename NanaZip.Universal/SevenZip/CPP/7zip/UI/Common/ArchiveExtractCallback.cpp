@@ -38,6 +38,54 @@
 
 #include "ArchiveExtractCallback.h"
 
+#if !defined(_WIN32) && !defined(Z7_SFX)
+#include <stdio.h>
+#ifndef E_ACCESSDENIED
+#define E_ACCESSDENIED ((HRESULT)0x80070005L)
+#endif
+
+namespace
+{
+  Z7_CLASS_IMP_NOQIB_1(
+    COutStreamWithPolicyLimit
+    , ISequentialOutStream
+  )
+    CMyComPtr<ISequentialOutStream> _stream;
+    UInt64 *_cumulativeBytes;
+    UInt64 _maxBytes;
+  public:
+    COutStreamWithPolicyLimit(
+        ISequentialOutStream *stream,
+        UInt64 *cumulativeBytes,
+        UInt64 maxBytes):
+      _stream(stream),
+      _cumulativeBytes(cumulativeBytes),
+      _maxBytes(maxBytes)
+    {}
+  };
+
+  Z7_COM7F_IMF(COutStreamWithPolicyLimit::Write(const void *data, UInt32 size, UInt32 *processedSize))
+  {
+    if (_maxBytes > 0 && _cumulativeBytes)
+    {
+      if (*_cumulativeBytes > _maxBytes || (UInt64)size > (_maxBytes - *_cumulativeBytes))
+      {
+        if (processedSize)
+          *processedSize = 0;
+        return E_ACCESSDENIED;
+      }
+    }
+    UInt32 written = 0;
+    const HRESULT hr = _stream->Write(data, size, &written);
+    if (_cumulativeBytes)
+      *_cumulativeBytes += written;
+    if (processedSize)
+      *processedSize = written;
+    return hr;
+  }
+}
+#endif
+
 using namespace NWindows;
 using namespace NFile;
 using namespace NDir;
@@ -310,17 +358,52 @@ CArchiveExtractCallback::CArchiveExtractCallback():
     Is_elimPrefix_Mode(false),
     _arc(NULL),
     _multiArchives(false)
+#if !defined(_WIN32) && !defined(Z7_SFX)
+    , ZoneMode(NExtract::NZoneIdMode::Default)
+    , PosixOriginHandle(NULL)
+    , PosixOriginFsWarned(false)
+    , PolicyBlockSymlinks(false)
+    , PolicyMaxExtractionBytes(0)
+    , PolicyMaxExpansionRatio(0)
+    , PolicyCumulativeExtractedBytes(0)
+#endif
 {
   #ifdef Z7_USE_SECURITY_CODE
   _saclEnabled = InitLocalPrivileges();
   #endif
 }
 
+#if !defined(_WIN32) && !defined(Z7_SFX)
+CArchiveExtractCallback::~CArchiveExtractCallback()
+{
+  FreePosixOrigin();
+}
+
+void CArchiveExtractCallback::FreePosixOrigin()
+{
+  if (PosixOriginHandle)
+  {
+    ::K7BasePosixFreeOriginMetadata(PosixOriginHandle);
+    PosixOriginHandle = NULL;
+  }
+}
+
+void CArchiveExtractCallback::ReadPosixOrigin(CFSTR archivePath)
+{
+  FreePosixOrigin();
+  ::K7BasePosixReadOriginMetadata(archivePath, &PosixOriginHandle);
+}
+#endif
+
 
 void CArchiveExtractCallback::InitBeforeNewArchive()
 {
 #if defined(_WIN32) && !defined(UNDER_CE) && !defined(Z7_SFX)
   ZoneBuf.Free();
+#elif !defined(_WIN32) && !defined(Z7_SFX)
+  FreePosixOrigin();
+  PosixOriginFsWarned = false;
+  PolicyCumulativeExtractedBytes = 0;
 #endif
 }
 
@@ -353,6 +436,24 @@ void CArchiveExtractCallback::Init(
   _testMode = testMode;
   _packTotal = packSize;
   _progressTotal = packSize;
+#if !defined(_WIN32) && !defined(Z7_SFX)
+  PolicyBlockSymlinks = (::K7BaseGetBlockSymlinksOnExtractPolicy() != MO_FALSE);
+  PolicyCumulativeExtractedBytes = 0;
+  {
+    const UInt64 maxMb = (UInt64)::K7BaseGetMaxExtractionSizeMBPolicy();
+    PolicyMaxExtractionBytes = maxMb > 0 ? (maxMb * 1024ULL * 1024ULL) : 0;
+    PolicyMaxExpansionRatio = (UInt64)::K7BaseGetMaxExpansionRatioPolicy();
+    if (PolicyMaxExpansionRatio > 0)
+    {
+      const UInt64 effectivePack = packSize > 4096ULL ? packSize : 4096ULL;
+      const UInt64 ratioCap = (effectivePack <= ((UInt64)-1) / PolicyMaxExpansionRatio)
+          ? (effectivePack * PolicyMaxExpansionRatio)
+          : ((UInt64)-1);
+      if (PolicyMaxExtractionBytes == 0 || ratioCap < PolicyMaxExtractionBytes)
+        PolicyMaxExtractionBytes = ratioCap;
+    }
+  }
+#endif
   // _progressTotal = 0;
   // _progressTotal_Defined = false;
   // _progressTotal_Defined = true;
@@ -1475,6 +1576,13 @@ HRESULT CArchiveExtractCallback::GetExtractStream(CMyComPtr<ISequentialOutStream
   
   if (!_link.LinkPath.IsEmpty())
   {
+#if !defined(_WIN32) && !defined(Z7_SFX)
+    if (PolicyBlockSymlinks && (_link.Is_AnySymLink() || _link.Is_HardLink()))
+    {
+      RINOK(SendMessageError_with_Error(E_ACCESSDENIED, "Symbolic or hard link blocked by enterprise policy", fullProcessedPath))
+      return E_ACCESSDENIED;
+    }
+#endif
     #ifndef UNDER_CE
     {
       bool linkWasSet = false;
@@ -1513,6 +1621,13 @@ HRESULT CArchiveExtractCallback::GetExtractStream(CMyComPtr<ISequentialOutStream
           hl = fullProcessedPath;
         else
         {
+#if !defined(_WIN32) && !defined(Z7_SFX)
+          if (PolicyBlockSymlinks)
+          {
+            RINOK(SendMessageError_with_Error(E_ACCESSDENIED, "Hard link blocked by enterprise policy", fullProcessedPath))
+            return E_ACCESSDENIED;
+          }
+#endif
           bool link_was_Created = false;
           RINOK(CreateHardLink2(fullProcessedPath, hl, link_was_Created))
           if (!link_was_Created)
@@ -1537,6 +1652,23 @@ HRESULT CArchiveExtractCallback::GetExtractStream(CMyComPtr<ISequentialOutStream
 
 
   // ---------- CREATE WRITE FILE -----
+
+#if !defined(_WIN32) && !defined(Z7_SFX)
+  if (PolicyBlockSymlinks && (_fi.IsLinuxSymLink() || _fi.IsReparse()))
+  {
+    RINOK(SendMessageError_with_Error(E_ACCESSDENIED, "Symbolic link blocked by enterprise policy", fullProcessedPath))
+    return E_ACCESSDENIED;
+  }
+  if (PolicyMaxExtractionBytes > 0 && _curSize_Defined)
+  {
+    if (PolicyCumulativeExtractedBytes > PolicyMaxExtractionBytes ||
+        _curSize > (PolicyMaxExtractionBytes - PolicyCumulativeExtractedBytes))
+    {
+      RINOK(SendMessageError_with_Error(E_ACCESSDENIED, "Extraction size/ratio limit exceeded by enterprise policy", fullProcessedPath))
+      return E_ACCESSDENIED;
+    }
+  }
+#endif
 
   _outFileStreamSpec = new COutFileStream;
   CMyComPtr<IOutStream> outFileStream_Loc(_outFileStreamSpec);
@@ -1992,6 +2124,15 @@ Z7_COM7F_IMF(CArchiveExtractCallback::GetStream(const UInt32 index, ISequentialO
 
   if (outStreamLoc)
   {
+#if !defined(_WIN32) && !defined(Z7_SFX)
+    if (PolicyMaxExtractionBytes > 0 && askExtractMode == NArchive::NExtract::NAskMode::kExtract && !_testMode)
+    {
+      outStreamLoc = new COutStreamWithPolicyLimit(
+          outStreamLoc,
+          &PolicyCumulativeExtractedBytes,
+          PolicyMaxExtractionBytes);
+    }
+#endif
     /*
     #ifdef SUPPORT_LINKS
     if (!_copyFile_Path.IsEmpty())
@@ -2093,6 +2234,23 @@ HRESULT CArchiveExtractCallback::CloseFile()
       {
         // we can't write it in FAT
         // SendMessageError_with_LastError("Can't write Zone.Identifier stream", path);
+      }
+    }
+  }
+ #elif !defined(_WIN32) && !defined(Z7_SFX)
+  if (PosixOriginHandle != NULL
+      && ZoneMode != NExtract::NZoneIdMode::kNone
+      && !_diskFilePath.IsEmpty())
+  {
+    if (ZoneMode != NExtract::NZoneIdMode::kOffice ||
+        ::K7BasePosixIsUnsafeOriginExtension(_diskFilePath.Ptr()))
+    {
+      int unsupportedFs = 0;
+      ::K7BasePosixWriteOriginMetadata(_diskFilePath.Ptr(), PosixOriginHandle, &unsupportedFs);
+      if (unsupportedFs && !PosixOriginFsWarned)
+      {
+        PosixOriginFsWarned = true;
+        fprintf(stderr, "Ziptide warning: filesystem does not support extended attributes; origin/quarantine metadata was not propagated.\n");
       }
     }
   }
@@ -3244,6 +3402,9 @@ HRESULT CArchiveExtractCallback::CloseArc()
     if (res == S_OK)
       res = res2;
   }
+#if !defined(_WIN32) && !defined(Z7_SFX)
+  FreePosixOrigin();
+#endif
   _arc = NULL;
   return res;
 }

@@ -82,6 +82,9 @@ typedef PROCESS_MEMORY_COUNTERS *PPROCESS_MEMORY_COUNTERS;
 //#include "../../MyVersion.h"
 //#endif
 #include <Mile.Project.Version.h>
+#ifndef _WIN32
+#include <K7Base.h>
+#endif
 // **************** NanaZip Modification End ****************
 
 using namespace NWindows;
@@ -111,7 +114,10 @@ const CExternalCodecs *g_ExternalCodecs_Ptr;
 
 DECLARE_AND_SET_CLIENT_VERSION_VAR
 
-#if defined(Z7_PROG_VARIANT_Z)
+#if !defined(_WIN32)
+  #define PROG_POSTFIX      ""
+  #define PROG_POSTFIX_2    ""
+#elif defined(Z7_PROG_VARIANT_Z)
   #define PROG_POSTFIX      "z"
   #define PROG_POSTFIX_2  " (z)"
 #elif defined(Z7_PROG_VARIANT_R)
@@ -139,7 +145,11 @@ static const char * const kCopyrightString = "\nZiptide"
 static const char * const kHelpString =
     // **************** NanaZip Modification Start ****************
     // "Usage: 7z"
+#ifdef _WIN32
     "Usage: ZiptideC"
+#else
+    "Usage: ziptide"
+#endif
     // **************** NanaZip Modification End ****************
     PROG_POSTFIX
     " <command> [<switches>...] <archive_name> [<file_names>...] [@listfile]\n"
@@ -1371,6 +1381,22 @@ int Main2(
         }
       }
     }
+    #elif !defined(_WIN32) && !defined(Z7_SFX)
+    {
+      const MO_UINT32 zonePol = ::K7BaseGetWriteZoneIdExtractPolicy();
+      const char* zoneStr =
+          zonePol == 0 ? "0 (off)" :
+          zonePol == 1 ? "1 (all)" :
+          zonePol == 2 ? "2 (unsafe)" : "default (1 / all)";
+      so << endl << "Security & Policy:" << endl;
+      so << "  PolicySource:       " << ::K7BasePosixGetPolicySource() << endl;
+      so << "  DynamicCode:        " << ::K7BasePosixGetDynamicCodeMitigationStatus() << endl;
+      so << "  ChildProcesses:     " << ::K7BasePosixGetChildProcessMitigationStatus() << endl;
+      so << "  OriginXattrMode:    " << zoneStr << endl;
+      so << "  BlockSymlinks:      " << (::K7BaseGetBlockSymlinksOnExtractPolicy() ? "true" : "false") << endl;
+      so << "  MaxExtractionSizeMB:" << " " << ::K7BaseGetMaxExtractionSizeMBPolicy() << endl;
+      so << "  MaxExpansionRatio:  " << ::K7BaseGetMaxExpansionRatioPolicy() << endl;
+    }
     #endif
     // **************** Ziptide Modification End ****************
     
@@ -1476,6 +1502,24 @@ int Main2(
 
       CExtractOptions eo;
       (CExtractOptionsBase &)eo = options.ExtractOptions;
+
+      // **************** Ziptide Modification Start ****************
+      #if !defined(_WIN32) && !defined(Z7_SFX)
+      {
+        const MO_UINT32 policyZone = ::K7BaseGetWriteZoneIdExtractPolicy();
+        if (policyZone != MO_UINT32_MAX)
+        {
+          if (policyZone == 0) eo.ZoneMode = NExtract::NZoneIdMode::kNone;
+          else if (policyZone == 1) eo.ZoneMode = NExtract::NZoneIdMode::kAll;
+          else if (policyZone == 2) eo.ZoneMode = NExtract::NZoneIdMode::kOffice;
+        }
+        if (::K7BaseGetBlockSymlinksOnExtractPolicy())
+        {
+          eo.NtOptions.SymLinks.Val = false;
+        }
+      }
+      #endif
+      // **************** Ziptide Modification End ****************
       
       eo.StdInMode = options.StdInMode;
       eo.StdOutMode = options.StdOutMode;

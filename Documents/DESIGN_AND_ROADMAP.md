@@ -215,32 +215,30 @@ Provide an opt-in **"High-Security Workstation"** preset (Windows `.reg`/GPO gui
 
 ---
 
-### Phase 4 — Cross-Platform Core Engine & CLI: Linux / Omarchy & macOS (`v1.1.0`)
-*Goal: Native, zero-dependency, security-hardened `ziptide` CLI & shared core libraries on Linux (`x86_64`, `aarch64`) and macOS (`arm64` + `x86_64` Universal2).*
+### Phase 4 — Cross-Platform Core Engine & CLI: Linux / Omarchy & macOS (`v1.2.0` — Implemented)
+*Goal: Native, zero-dependency, security-hardened `ziptide` CLI on Linux (`x86_64`, `aarch64`) and macOS (`arm64` + `x86_64` Universal2).*
 
-> **Codebase Verification:** `NanaZip.Core/SevenZip/CPP/Windows/` and `NanaZip.Universal/SevenZip/CPP/Windows/` already retain 7-Zip 26.06's `#ifndef _WIN32` POSIX implementations (`FileIO`, `FileDir`, `FileFind`, `DLL`, `Synchronization`, `System`, `TimeUtils`, `C/Threads.c`). The only missing pieces are the tiny `myWindows` POSIX shim, a POSIX `K7Base` library, and a CMake build isolated in `posix/`.
+> **Codebase Verification:** `NanaZip.Core/SevenZip/CPP/Windows/` and `NanaZip.Universal/SevenZip/CPP/Windows/` retain 7-Zip's `#ifndef _WIN32` POSIX implementations (`FileIO`, `FileDir`, `FileFind`, `Synchronization`, `System`, `TimeUtils`, `C/Threads.c`). The POSIX build is isolated cleanly in `posix/` with zero Visual Studio `.vcxproj` modifications.
 
-- [ ] **4.1 Isolated CMake + Ninja Build System (`posix/CMakeLists.txt`):**
-  - Builds directly from `NanaZip.Core/SevenZip`, `NanaZip.Core/Extensions/ZSCodecs`, `NanaZip.ZS.Codecs`, portable `NanaZip.Codecs` modules, and `NanaZip.Universal/SevenZip/CPP/7zip/UI/Console` without modifying Visual Studio `.vcxproj` files.
-  - Compiles with strict hardening flags: `-fstack-protector-strong`, `-D_FORTIFY_SOURCE=3`, `-fPIE -pie`, `-Wl,-z,relro,-z,now` (Linux), `-Wl,-no_execute` / Hardened Runtime (macOS), LTO in Release, and hardware AES/SHA/CRC32 acceleration (`x86_64` + `arm64`).
-  - Produces `ziptide` CLI (and `libziptide-core.{so,dylib}`, `libziptide-zs-codecs.{so,dylib}`, `libziptide-codecs.{so,dylib}`).
-- [ ] **4.2 Minimal POSIX Compat Shim (`posix/compat/`):**
-  - Provide clean MIT/7-Zip-compatible POSIX shims (`myGetTickCount`, `mySplitCommandLine`, `myAddExeFlag`, `wine_date_and_time`, `initguid`, thin `NanaZip.Codecs` portability types) so `NanaZip.Core` and `NanaZip.ZS.Codecs` compile cleanly with Clang/GCC on Linux & macOS.
-  - Add portable crypto hash backend (OpenSSL EVP / CommonCrypto on macOS, plus bundled BLAKE3, xxHash, RHash) replacing `NanaZip.Codecs.Hash.BCryptProvider.cpp` on POSIX.
-- [ ] **4.3 POSIX Security & Enterprise Policy Library (`posix/k7base_posix/`):**
-  - Implement the exact `K7Base` C ABI (`K7BaseInitialize`, `K7BaseGetAllowedHandlerPolicy`, `K7BaseGetAllowedCodecPolicy`, `K7BaseGetWriteZoneIdExtractPolicy`, `K7BaseDisableDynamicCodeGeneration`, `K7BaseDisableChildProcessCreation`, `K7BaseHash*`).
-  - **Linux policy loader:** Parse `/etc/ziptide/policy.toml` (only trust if owned by `root` and not group/world-writable; fail-closed on malformed policy!).
-  - **macOS policy loader:** Read MDM Managed Preferences via `CFPreferencesCopyAppValue` (`io.github.blueblock.ziptide` — supports Jamf/Kandji/Intune `/Library/Managed Preferences`), falling back to `/etc/ziptide/policy.toml`.
-  - **Linux runtime hardening:** Apply `prctl(PR_SET_MDWE, PR_MDWE_REFUSE_EXEC_GAIN)` (graceful fallback on older kernels), `prctl(PR_SET_NO_NEW_PRIVS, 1)`, and optional seccomp-bpf filter blocking `execve`/`execveat`/`fork`/`vfork` in CLI extraction mode.
+- [x] **4.1 Isolated CMake + Ninja Build System (`posix/CMakeLists.txt`):**
+  - Builds monolithic single-binary `ziptide` directly from `NanaZip.Core/SevenZip`, `NanaZip.Core/Extensions/ZSCodecs`, `NanaZip.ZS.Codecs`, vendored `Zstandard`/`LZ4`/`xxHash`/`Brotli`/`Lizard`/`LZ5`, and `NanaZip.Universal/SevenZip/CPP/7zip/UI/Console` with zero modifications to Visual Studio `.vcxproj` files.
+  - Compiles with strict hardening flags: `-fstack-protector-strong`, `-D_FORTIFY_SOURCE=3`, `-fPIE -pie`, `-Wl,-z,relro,-z,now`, `-Wl,-z,noexecstack` (Linux), Mach-O PIE (macOS), LTO in Release, and runtime hardware AES/SHA/CRC32 dispatch (`x86_64` + `arm64`).
+- [x] **4.2 Minimal POSIX Compat Shim (`posix/compat/`):**
+  - Provides clean MIT-licensed POSIX shims (`K7Base.h`, `MyGuidDef.h`, `MyWindows.cpp`, `Windows.h`, `intrin.h`, `Mile.Helpers.Base.h`) so `NanaZip.Core`, `NanaZip.ZS.Codecs`, and `NanaZip.Universal` Console compile cleanly with GCC and Clang on Linux & macOS.
+  - Implements OS-native `K7BaseHash*` (`MD5`, `SHA1`, `SHA256`, `SHA384`, `SHA512`, HMAC) via OpenSSL `libcrypto` EVP on Linux (zero `libssl`) and Apple `CommonCrypto` on macOS.
+- [x] **4.3 POSIX Security & Enterprise Policy Library (`posix/k7base_posix/`):**
+  - Implements the exact `K7Base` C ABI (`K7BaseInitialize`, `K7BaseGetAllowedHandlerPolicy`, `K7BaseGetAllowedCodecPolicy`, `K7BaseGetWriteZoneIdExtractPolicy`, `K7BaseGetBlockSymlinksOnExtractPolicy`, `K7BaseGetMaxExtractionSizeMBPolicy`, `K7BaseGetMaxExpansionRatioPolicy`, `K7BaseDisableDynamicCodeGeneration`, `K7BaseDisableChildProcessCreation`, `K7BaseHash*`) with a construct-on-first-use singleton immune to C++ static initialization order issues.
+  - **Linux policy loader:** Strictly parses `/etc/ziptide/policy.toml` via `open(O_RDONLY | O_NOFOLLOW | O_CLOEXEC)` + `fstat(fd)` requiring `S_ISREG`, `st_uid == 0`, and `(st_mode & 0022) == 0`; fails closed on untrusted permissions, symlinks, unknown/duplicate keys, or malformed TOML.
+  - **macOS policy loader:** Reads MDM Managed Preferences via `CFPreferencesCopyAppValue` (`io.github.blueblock.ziptide`), falling back to `/etc/ziptide/policy.toml`.
+  - **Linux runtime hardening:** Enforces `prctl(PR_SET_MDWE, PR_MDWE_REFUSE_EXEC_GAIN)` (graceful fallback on kernels < 6.3), `prctl(PR_SET_NO_NEW_PRIVS, 1)`, and a minimal seccomp-bpf filter denying `execve`/`execveat`/`fork`/`vfork` with `EPERM` while permitting multithreaded codecs.
   - **Origin / MOTW propagation:**
-    - **Linux:** Read `user.xdg.origin.url` and `user.xdg.referrer.url` xattrs from source archive and propagate onto extracted files per `WriteZoneIdExtract` policy (gracefully skipping filesystems without xattr support).
-    - **macOS:** Read `com.apple.quarantine` xattr from source archive and propagate onto extracted files per `WriteZoneIdExtract` policy!
-- [ ] **4.4 CLI Polish, Completions & Docs:**
-  - Support ergonomic flags alongside 100% 7-Zip command compatibility (`ziptide a`, `ziptide x`, `ziptide l`, `ziptide t`, `ziptide h`, plus `--version`, `--policy-status` to inspect active enterprise policies and mitigations!).
-  - Ship shell completions (`bash`, `zsh`, `fish`) and a `ziptide(1)` man page.
-- [ ] **4.5 Linux & macOS CI Matrix:**
-  - `ubuntu-latest` (`x86_64`) + `ubuntu-24.04-arm` (`aarch64`) + `macos-15` (`arm64` + Universal2 cross-compile).
-  - Run full codec round-trip suite (`.7z`, `.zip`, `.tar.zst`, `.tar.xz`, `.br`, `.lz4`, `.rar` read, `.iso`, `.wim`, `.squashfs`), Zip-Slip/symlink traversal tests, `/etc/ziptide/policy.toml` allow/block tests, `user.xdg.origin.url` / `com.apple.quarantine` xattr tests, and static zero-network symbol audits (`readelf`/`otool`).
+    - **Linux:** Propagates `user.xdg.origin.url` and `user.xdg.referrer.url` xattrs onto extracted regular files per `write_zone_id_extract` policy (`0`/`1`/`2`), emitting a single non-fatal warning on filesystems without xattr support.
+    - **macOS:** Propagates `com.apple.quarantine` xattr onto extracted regular files per `write_zone_id_extract` policy.
+- [x] **4.4 CLI Polish, Completions & Docs:**
+  - Supports 100% 7-Zip command compatibility (`ziptide a/x/l/t/h/i`) plus `--version`, `--policy-status [--json]`, shell completions (`posix/completions/` for `bash`, `zsh`, `fish`), `ziptide(1)` man page (`posix/docs/ziptide.1`), and `packaging/linux/policy.toml.example`.
+- [x] **4.5 Linux & macOS CI Matrix (`.github/workflows/BuildPosix.yml`):**
+  - Builds & tests on `ubuntu-latest` (`x86_64`), `ubuntu-24.04-arm` (`aarch64`), and `macos-15` (Universal2 `arm64` + `x86_64` via `lipo`).
+  - Runs CTest unit suite (`k7base_unit_tests`), full codec round-trips (`.7z`, `.zip`, `.tar`, `.zst`, `.xz`, `.gz`, `.bz2`, `.br`, `.lz4`, `.lz5`, `.liz`, encrypted `-mhe=on`), Zip-Slip/symlink traversal tests, `/etc/ziptide/policy.toml` allow/block/symlink/zip-bomb/fail-closed tests, xattr origin/quarantine tests, and static zero-network symbol/hardening audits (`posix/tests/audit_zero_network.sh`).
 
 ---
 

@@ -21,6 +21,10 @@
 
 #include "HashCalc.h"
 
+#if !defined(_WIN32) && !defined(Z7_SFX)
+#include <K7Base.h>
+#endif
+
 #ifndef Z7_SFX
 
 Z7_CLASS_IMP_NOQIB_1(
@@ -481,6 +485,16 @@ public:
 #if defined(_WIN32) && !defined(UNDER_CE) && !defined(Z7_SFX)
   NExtract::NZoneIdMode::EEnum ZoneMode;
   CByteBuffer ZoneBuf;
+#elif !defined(_WIN32) && !defined(Z7_SFX)
+  NExtract::NZoneIdMode::EEnum ZoneMode;
+  K7_BASE_POSIX_ORIGIN_HANDLE PosixOriginHandle;
+  bool PosixOriginFsWarned;
+  bool PolicyBlockSymlinks;
+  UInt64 PolicyMaxExtractionBytes;
+  UInt64 PolicyMaxExpansionRatio;
+  UInt64 PolicyCumulativeExtractedBytes;
+  void ReadPosixOrigin(CFSTR archivePath);
+  void FreePosixOrigin();
 #endif
 
   CMyComPtr2_Create<ICompressProgressInfo, CLocalProgress> LocalProgressSpec;
@@ -498,6 +512,9 @@ public:
   // **************** NanaZip Modification End ****************
 
   CArchiveExtractCallback();
+#if !defined(_WIN32) && !defined(Z7_SFX)
+  ~CArchiveExtractCallback();
+#endif
 
   void InitForMulti(bool multiArchives,
       NExtract::NPathMode::EEnum pathMode,
@@ -508,7 +525,7 @@ public:
     _multiArchives = multiArchives;
     _pathMode = pathMode;
     _overwriteMode = overwriteMode;
-#if defined(_WIN32) && !defined(UNDER_CE) && !defined(Z7_SFX)
+#if (defined(_WIN32) && !defined(UNDER_CE) && !defined(Z7_SFX)) || (!defined(_WIN32) && !defined(Z7_SFX))
      ZoneMode = zoneMode;
 #else
      UNUSED_VAR(zoneMode)

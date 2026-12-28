@@ -1,0 +1,49 @@
+# Ziptide Enterprise Security Policy (Linux / macOS fallback)
+#
+# Install path: /etc/ziptide/policy.toml
+# Required ownership & permissions: root:root, mode 0644 or 0640 (must NOT be
+# group- or world-writable, and must NOT be a symlink).
+#
+# Fail-closed guarantee:
+#   - If /etc/ziptide/policy.toml does not exist, hardened defaults apply.
+#   - If /etc/ziptide/policy.toml exists with unsafe ownership/permissions,
+#     unknown keys, duplicate keys, or invalid TOML syntax, ziptide refuses
+#     to run and exits with a non-zero status.
+#
+# Verify active policy at any time:
+#   ziptide --policy-status
+#   ziptide --policy-status --json
+
+# Keep OS dynamic-code-generation blocks active (Linux PR_SET_MDWE).
+allow_dynamic_code_generation = false
+
+# Keep OS child-process-creation blocks active (Linux NO_NEW_PRIVS + seccomp-bpf).
+allow_child_process_creation = false
+
+# Propagate origin/quarantine xattrs from source archive to extracted files:
+#   0 / "none"   = disabled
+#   1 / "all"    = all extracted regular files (default)
+#   2 / "unsafe" = documents, scripts, executables, and nested archives only
+write_zone_id_extract = 1
+
+# Block extracting symbolic links and hard links (fails extraction closed).
+block_symlinks_on_extract = false
+
+# Cumulative extracted output cap in MiB (0 = unlimited).
+max_extraction_size_mb = 0
+
+# Maximum extraction expansion ratio (uncompressed / archive size; 0 = unlimited).
+max_expansion_ratio = 0
+
+# Optional handler allowlist (empty = all handlers except blocked_handlers).
+# Matching is case-insensitive ASCII (e.g., "zip", "7z", "tar", "zstd").
+allowed_handlers = []
+
+# Optional handler blocklist (ALWAYS overrides allowed_handlers).
+# Example: block legacy high-attack-surface formats:
+# blocked_handlers = ["rar", "rar5", "chm", "nsis"]
+blocked_handlers = []
+
+# Optional codec allowlist / blocklist (blocked_codecs overrides allowed_codecs).
+allowed_codecs = []
+blocked_codecs = []

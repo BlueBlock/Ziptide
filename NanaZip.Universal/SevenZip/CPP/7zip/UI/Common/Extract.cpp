@@ -541,6 +541,12 @@ HRESULT Extract(
     {
       ReadZoneFile_Of_BaseFile(us2fs(arcPath), ecs->ZoneBuf);
     }
+   #elif !defined(_WIN32) && !defined(Z7_SFX)
+    if (options.ZoneMode != NExtract::NZoneIdMode::kNone
+        && !options.StdInMode)
+    {
+      ecs->ReadPosixOrigin(us2fs(arcPath));
+    }
    #endif
     
 
