@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
@@ -152,14 +153,24 @@ public static class WinHttpUpdateClient
     public static Task<InstallUpdateResult> InstallUpdateAsync(
         UpdatePolicySettings policy,
         bool dryRun,
+        string? relaunchAppPath = null,
+        string? relaunchArchivePath = null,
         CancellationToken ct = default) =>
-        Task.Run(() => InstallUpdate(policy, CurrentAppVersion, CurrentArchitecture, dryRun), ct);
+        Task.Run(() => InstallUpdate(
+            policy,
+            CurrentAppVersion,
+            CurrentArchitecture,
+            dryRun,
+            relaunchAppPath,
+            relaunchArchivePath), ct);
 
     public static InstallUpdateResult InstallUpdate(
         UpdatePolicySettings policy,
         string currentVersion,
         string architecture,
-        bool dryRun)
+        bool dryRun,
+        string? relaunchAppPath = null,
+        string? relaunchArchivePath = null)
     {
         if (policy.DisableUpdateCheck)
         {
@@ -269,6 +280,64 @@ public static class WinHttpUpdateClient
 
         string logPath = Path.Combine(UpdatesStagingDirectory, "msi-upgrade.log");
         string msiexecPath = Path.Combine(Environment.SystemDirectory, "msiexec.exe");
+
+        bool willRelaunch = !string.IsNullOrWhiteSpace(relaunchAppPath) && File.Exists(relaunchAppPath);
+        if (willRelaunch)
+        {
+            string psPath = Path.Combine(
+                Environment.SystemDirectory,
+                "WindowsPowerShell",
+                "v1.0",
+                "powershell.exe");
+
+            if (File.Exists(psPath))
+            {
+                ProcessStartInfo helperPsi = new()
+                {
+                    FileName = psPath,
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                };
+                helperPsi.ArgumentList.Add("-NoProfile");
+                helperPsi.ArgumentList.Add("-NonInteractive");
+                helperPsi.ArgumentList.Add("-WindowStyle");
+                helperPsi.ArgumentList.Add("Hidden");
+                helperPsi.ArgumentList.Add("-ExecutionPolicy");
+                helperPsi.ArgumentList.Add("Bypass");
+                helperPsi.ArgumentList.Add("-Command");
+                helperPsi.ArgumentList.Add(UpdateRelaunchHelper.PostInstallRelaunchScript);
+
+                helperPsi.Environment["ZIPTIDE_WAIT_PID"] = Environment.ProcessId.ToString(CultureInfo.InvariantCulture);
+                helperPsi.Environment["ZIPTIDE_MSIEXEC"] = msiexecPath;
+                helperPsi.Environment["ZIPTIDE_MSI_ARGS"] = UpdateRelaunchHelper.BuildMsiExecArgumentString(finalPath, logPath);
+                helperPsi.Environment["ZIPTIDE_APP_EXE"] = relaunchAppPath!;
+                string relaunchArgs = UpdateRelaunchHelper.BuildRestartManagerCommandLine(relaunchArchivePath);
+                if (!string.IsNullOrWhiteSpace(relaunchArchivePath) && !string.IsNullOrEmpty(relaunchArgs))
+                {
+                    helperPsi.Environment["ZIPTIDE_OPEN_ARCHIVE"] = relaunchArchivePath;
+                    helperPsi.Environment["ZIPTIDE_RELAUNCH_ARGS"] = relaunchArgs;
+                }
+                else
+                {
+                    helperPsi.Environment.Remove("ZIPTIDE_OPEN_ARCHIVE");
+                    helperPsi.Environment.Remove("ZIPTIDE_RELAUNCH_ARGS");
+                }
+
+                Process.Start(helperPsi);
+
+                return new InstallUpdateResult(
+                    check.CurrentVersion,
+                    targetVersion,
+                    assetName,
+                    msiUrl,
+                    finalPath,
+                    logPath,
+                    computedSha256,
+                    false,
+                    true,
+                    $"SHA-256 verified ({computedSha256[..12]}…). Launching Windows Installer for v{targetVersion} — Ziptide will close now and reopen automatically when finished.");
+            }
+        }
 
         ProcessStartInfo psi = new()
         {

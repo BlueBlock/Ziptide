@@ -148,6 +148,35 @@ public sealed class UpdateAndShellMenuTests
     }
 
     [TestMethod]
+    public void UpdateRelaunchHelper_FormatsRestartManagerAndMsiArgsSafely()
+    {
+        Assert.AreEqual(0x0000_0003u, UpdateRelaunchHelper.RestartOnUpdateOnlyFlags);
+        Assert.AreEqual(string.Empty, UpdateRelaunchHelper.BuildRestartManagerCommandLine(null));
+        Assert.AreEqual(string.Empty, UpdateRelaunchHelper.BuildRestartManagerCommandLine("   "));
+        Assert.AreEqual(string.Empty, UpdateRelaunchHelper.BuildRestartManagerCommandLine("C:\\evil\r\n.zip"));
+
+        Assert.AreEqual(
+            "-open \"C:\\My Archives\\release 1.2.zip\"",
+            UpdateRelaunchHelper.BuildRestartManagerCommandLine(@"  C:\My Archives\release 1.2.zip  "));
+
+        // Verify CommandLineToArgvW backslash-before-quote and trailing-backslash escaping
+        Assert.AreEqual("\"a\\\"b\"", UpdateRelaunchHelper.QuoteWindowsArgument("a\"b"));
+        Assert.AreEqual("\"C:\\folder with space\\\\\"", UpdateRelaunchHelper.QuoteWindowsArgument(@"C:\folder with space\"));
+
+        string msiArgs = UpdateRelaunchHelper.BuildMsiExecArgumentString(
+            @"C:\Users\First Last\AppData\Local\BlueBlock\Ziptide\updates\Ziptide-1.2.0-x64.msi",
+            @"C:\Users\First Last\AppData\Local\BlueBlock\Ziptide\updates\msi-upgrade.log");
+        Assert.AreEqual(
+            "/i \"C:\\Users\\First Last\\AppData\\Local\\BlueBlock\\Ziptide\\updates\\Ziptide-1.2.0-x64.msi\" /qb /norestart /L*v \"C:\\Users\\First Last\\AppData\\Local\\BlueBlock\\Ziptide\\updates\\msi-upgrade.log\"",
+            msiArgs);
+
+        // Relaunch script must only read inputs from environment variables and gate on exit code 0/3010
+        Assert.IsTrue(UpdateRelaunchHelper.PostInstallRelaunchScript.Contains("$env:ZIPTIDE_MSI_ARGS", StringComparison.Ordinal));
+        Assert.IsTrue(UpdateRelaunchHelper.PostInstallRelaunchScript.Contains("$env:ZIPTIDE_RELAUNCH_ARGS", StringComparison.Ordinal));
+        Assert.IsTrue(UpdateRelaunchHelper.PostInstallRelaunchScript.Contains("-eq 0 -or $p.ExitCode -eq 3010", StringComparison.Ordinal));
+    }
+
+    [TestMethod]
     public void SparseManifestBuilder_EscapesPublisherAndRendersValidXml()
     {
         string xml = SparseManifestBuilder.RenderSparseAppxManifest(

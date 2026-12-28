@@ -702,7 +702,9 @@ public static class ZiptideDialogs
         UpdateCheckResult? initialResult,
         Action<UpdateCheckResult> onResultUpdated,
         Action<string> copyToClipboard,
-        Action onExitForInstaller)
+        Action onExitForInstaller,
+        string? relaunchAppPath = null,
+        string? currentArchivePath = null)
     {
         UpdateCheckResult? current = initialResult;
         bool busy = false;
@@ -912,7 +914,11 @@ public static class ZiptideDialogs
 
             try
             {
-                InstallUpdateResult res = await WinHttpUpdateClient.InstallUpdateAsync(policy, dryRun: false);
+                InstallUpdateResult res = await WinHttpUpdateClient.InstallUpdateAsync(
+                    policy,
+                    dryRun: false,
+                    relaunchAppPath: relaunchAppPath,
+                    relaunchArchivePath: currentArchivePath);
                 statusBar.Severity = InfoBarSeverity.Success;
                 statusBar.Title = res.Launched ? "Installer launched" : "Already up to date";
                 statusBar.Message = res.Message;

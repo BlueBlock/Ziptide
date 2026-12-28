@@ -8,6 +8,7 @@ using Windows.Storage;
 using Windows.Storage.Pickers;
 using Windows.Storage.Streams;
 using WinRT.Interop;
+using Ziptide.App.Core.Updates;
 
 namespace Ziptide.App.WinUI.Services;
 
@@ -83,6 +84,20 @@ public static partial class WindowInterop
 
     [LibraryImport("user32.dll")]
     private static partial uint GetDpiForWindow(IntPtr hwnd);
+
+    [LibraryImport("kernel32.dll", StringMarshalling = StringMarshalling.Utf16)]
+    private static partial int RegisterApplicationRestart(string? pwzCommandline, uint dwFlags);
+
+    /// <summary>
+    /// Registers Ziptide.App with Windows Restart Manager so external MSI / WinGet
+    /// upgrades automatically reopen the app (and its active archive) only when it
+    /// was already running during installation.
+    /// </summary>
+    public static void RegisterForUpdateRestart(string? openArchivePath)
+    {
+        string cmdLine = UpdateRelaunchHelper.BuildRestartManagerCommandLine(openArchivePath);
+        _ = RegisterApplicationRestart(cmdLine, UpdateRelaunchHelper.RestartOnUpdateOnlyFlags);
+    }
 
     public static AppWindow GetAppWindow(Window window)
     {

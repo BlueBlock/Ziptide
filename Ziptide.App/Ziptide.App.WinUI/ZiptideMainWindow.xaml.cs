@@ -153,6 +153,8 @@ public sealed partial class ZiptideMainWindow : Window, IDisposable
             return;
         }
 
+        WindowInterop.RegisterForUpdateRestart(null);
+
         if (!_updatePolicy.DisableUpdateCheck && _uiState.CheckForUpdatesAutomatically)
         {
             _ = RunPassiveUpdateCheckAsync();
@@ -277,6 +279,7 @@ public sealed partial class ZiptideMainWindow : Window, IDisposable
             {
                 _prefsStore.RecordOpened(_uiState, archivePath);
                 RefreshRecentList();
+                WindowInterop.RegisterForUpdateRestart(archivePath);
             }
 
             WelcomeView.Visibility = Visibility.Collapsed;
@@ -767,7 +770,9 @@ public sealed partial class ZiptideMainWindow : Window, IDisposable
             _lastUpdateResult,
             ApplyUpdateBadge,
             CopyTextToClipboard,
-            Close);
+            Close,
+            Environment.ProcessPath,
+            _currentArchive?.Metadata.ArchivePath);
         await dlg.ShowAsync();
     }
 
@@ -824,6 +829,7 @@ public sealed partial class ZiptideMainWindow : Window, IDisposable
         _currentPassword = null;
         _currentFolder = string.Empty;
         _displayedRows.Clear();
+        WindowInterop.RegisterForUpdateRestart(null);
 
         BrowserView.Visibility = Visibility.Collapsed;
         WelcomeView.Visibility = Visibility.Visible;
