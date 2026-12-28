@@ -5,10 +5,13 @@
     <BinariesDir Condition="'$(BinariesDir)' == ''">$(MSBuildThisFileDirectory)..\Output\Binaries\Root\Binaries\$(InstallerPlatform)</BinariesDir>
     <ClassicExePath Condition="'$(ClassicExePath)' == ''">$(MSBuildThisFileDirectory)..\Output\Binaries\Release\$(InstallerPlatform)\NanaZip.exe</ClassicExePath>
     <ShellExtensionDllPath Condition="'$(ShellExtensionDllPath)' == ''">$(MSBuildThisFileDirectory)..\Output\Binaries\Release\NanaZipPackage\$(InstallerPlatform)\NanaZip.ShellExtension.dll</ShellExtensionDllPath>
+    <AppPublishDir Condition="'$(AppPublishDir)' == ''">$(MSBuildThisFileDirectory)..\Output\Stage\WinUI\$(InstallerPlatform)</AppPublishDir>
     <IconPath Condition="'$(IconPath)' == ''">$(MSBuildThisFileDirectory)..\Assets\Ziptide.ico</IconPath>
     <OutputName>Ziptide-$(ProductVersion)-$(InstallerPlatform)</OutputName>
     <IntermediateOutputPath>obj\$(Configuration)\$(InstallerPlatform)\</IntermediateOutputPath>
-    <DefineConstants>$(DefineConstants);ProductVersion=$(ProductVersion);BinariesDir=$(BinariesDir);ClassicExePath=$(ClassicExePath);ShellExtensionDllPath=$(ShellExtensionDllPath);IconPath=$(IconPath)</DefineConstants>
+    <!-- Suppress ICE03 caused by Microsoft's own WinUI/WindowsAppSDK DLL VERSIONINFO multi-LCID headers -->
+    <SuppressIces>ICE03</SuppressIces>
+    <DefineConstants>$(DefineConstants);ProductVersion=$(ProductVersion);BinariesDir=$(BinariesDir);ClassicExePath=$(ClassicExePath);ShellExtensionDllPath=$(ShellExtensionDllPath);AppPublishDir=$(AppPublishDir);IconPath=$(IconPath)</DefineConstants>
   </PropertyGroup>
 
   <ItemGroup>

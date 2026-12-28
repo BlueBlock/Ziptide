@@ -52,10 +52,10 @@ jobs:
       - name: Setup MSBuild
         uses: microsoft/setup-msbuild@30375c66a4eea26614e0d39710365f22f8b0af57 # v3
 
-      - name: Setup .NET 10 SDK
+      - name: Setup .NET 11 SDK
         uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: 11.0.x
 
       - name: Build NanaZip.Build.Tasks From Source
         shell: pwsh
@@ -137,6 +137,38 @@ jobs:
           Copy-Item -LiteralPath "Ziptide.RustCodecs\target\$rustTarget\release\ziptide_rust_codecs.dll" -Destination (Join-Path $dstDir 'Ziptide.RustCodecs.dll') -Force
           Copy-Item -LiteralPath "Ziptide.RustCodecs\target\$rustTarget\release\ziptide_rust_codecs.pdb" -Destination (Join-Path $dstDir 'Ziptide.RustCodecs.pdb') -Force
           Write-Host "Built Ziptide.RustCodecs.dll for $platform ($rustTarget)"
+
+      - name: Build & Test Ziptide.App WinUI 3 (${{ matrix.arch }}, Release)
+        shell: pwsh
+        run: |
+          $arch = '${{ matrix.arch }}'
+          $platform = '${{ matrix.msbuild_platform }}'
+          $rid = "win-$arch"
+          $winuiStage = "Output\Stage\WinUI\$arch"
+
+          Push-Location Ziptide.App
+          try {
+            if ($arch -eq 'x64') {
+              dotnet test --project Ziptide.App.Tests\Ziptide.App.Tests.csproj -c Release
+              if ($LASTEXITCODE -ne 0) { throw "Ziptide.App.Tests failed" }
+            }
+
+            dotnet publish Ziptide.App.WinUI\Ziptide.App.WinUI.csproj `
+              -c Release `
+              "-p:Platform=$platform" `
+              -r $rid `
+              --self-contained true `
+              -p:WindowsAppSDKSelfContained=true `
+              -o (Join-Path (Resolve-Path '..').Path $winuiStage)
+            if ($LASTEXITCODE -ne 0) { throw "Ziptide.App.WinUI publish failed for $rid" }
+          } finally {
+            Pop-Location
+          }
+
+          # Strip PDBs and non-en-US WinAppSDK locale directories to keep MSI compact
+          Get-ChildItem -Path $winuiStage -Recurse -Filter '*.pdb' -ErrorAction SilentlyContinue | Remove-Item -Force
+          Get-ChildItem -Path $winuiStage -Directory | Where-Object { $_.Name -match '^[a-z]{2,3}-[A-Za-z]{2,4}(-[A-Za-z]+)?$' -and $_.Name -ne 'en-US' } | Remove-Item -Recurse -Force
+          Write-Host "Published self-contained WinUI 3 Ziptide.App for $rid -> $winuiStage"
 
       - name: Build Ziptide Targets (${{ matrix.arch }}, Release)
         shell: pwsh
@@ -274,6 +306,13 @@ jobs:
             $scanPaths += $modernFm
           }
 
+          foreach ($winuiBin in @('Ziptide.App.exe', 'Ziptide.App.dll', 'Ziptide.App.Core.dll', 'Ziptide.App.Interop.dll')) {
+            $p = Join-Path "Output\Stage\WinUI\$arch" $winuiBin
+            if (Test-Path $p) {
+              $scanPaths += $p
+            }
+          }
+
           & .\scripts\Test-BinaryHygiene.ps1 -Paths $scanPaths
           if ($LASTEXITCODE -ne 0) {
             throw "Binary hygiene audit failed for $arch (exit code $LASTEXITCODE)."
@@ -304,6 +343,7 @@ jobs:
           }
 
           $outDir = (Join-Path (Resolve-Path 'Output\MSI').Path $arch) + '\'
+          $appPublishDir = (Resolve-Path "Output\Stage\WinUI\$arch").Path
 
           dotnet build ZiptideInstaller\ZiptideInstaller.wixproj `
             -c Release `
@@ -312,6 +352,7 @@ jobs:
             "-p:BinariesDir=$binDir" `
             "-p:ClassicExePath=$classicExe" `
             "-p:ShellExtensionDllPath=$shellExtDll" `
+            "-p:AppPublishDir=$appPublishDir" `
             "-p:OutputPath=$outDir"
 
           if ($LASTEXITCODE -ne 0) {

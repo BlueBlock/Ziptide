@@ -50,24 +50,15 @@
     <WixVariable Id="WixUILicenseRtf" Value="License.rtf" />
 
     <StandardDirectory Id="ProgramFiles64Folder">
-      <Directory Id="INSTALLFOLDER" Name="Ziptide" />
+      <Directory Id="INSTALLFOLDER" Name="Ziptide">
+        <Directory Id="APPFOLDER" Name="App" />
+      </Directory>
     </StandardDirectory>
 
     <StandardDirectory Id="ProgramMenuFolder" />
 
     <ComponentGroup Id="ZiptideComponents" Directory="INSTALLFOLDER">
-      <Component Id="ZiptideFileManager" Guid="*">
-        <File Id="ZiptideExe" Name="Ziptide.exe" Source="$(var.ClassicExePath)" KeyPath="yes">
-          <Shortcut
-            Id="ZiptideStartMenuShortcut"
-            Directory="ProgramMenuFolder"
-            Name="Ziptide"
-            Description="Ziptide File Archiver"
-            WorkingDirectory="INSTALLFOLDER"
-            Icon="Ziptide.exe"
-            Advertise="yes" />
-        </File>
-      </Component>
+      <File Id="ZiptideExe" Name="Ziptide.exe" Source="$(var.ClassicExePath)" />
       <File Id="ZiptideCExe" Name="ZiptideC.exe" Source="$(var.BinariesDir)\NanaZip.Universal.Console.exe" />
       <File Id="ZiptideGExe" Name="ZiptideG.exe" Source="$(var.BinariesDir)\NanaZip.Universal.Windows.exe" />
       <File Source="$(var.BinariesDir)\K7Base.dll" />
@@ -146,7 +137,7 @@
             <RegistryValue Value="[INSTALLFOLDER]Ziptide.exe,0" Type="string" />
           </RegistryKey>
           <RegistryKey Key="shell\open\command">
-            <RegistryValue Value="&quot;[INSTALLFOLDER]Ziptide.exe&quot; &quot;%1&quot;" Type="string" />
+            <RegistryValue Value="&quot;[APPFOLDER]Ziptide.App.exe&quot; &quot;%1&quot;" Type="string" />
           </RegistryKey>
         </RegistryKey>
 
@@ -198,8 +189,28 @@
       </Component>
     </ComponentGroup>
 
+    <ComponentGroup Id="ZiptideWinUiApp" Directory="APPFOLDER">
+      <Component Id="ZiptideWinUiExe" Guid="*">
+        <File Id="ZiptideAppExe" Name="Ziptide.App.exe" Source="$(var.AppPublishDir)\Ziptide.App.exe" KeyPath="yes">
+          <Shortcut
+            Id="ZiptideStartMenuShortcut"
+            Directory="ProgramMenuFolder"
+            Name="Ziptide"
+            Description="Ziptide File Archiver (WinUI 3 + LPAC Sandbox)"
+            WorkingDirectory="APPFOLDER"
+            Icon="Ziptide.exe"
+            Advertise="yes" />
+        </File>
+      </Component>
+      <Files Include="$(var.AppPublishDir)\**">
+        <Exclude Files="$(var.AppPublishDir)\Ziptide.App.exe" />
+        <Exclude Files="$(var.AppPublishDir)\**\*.pdb" />
+      </Files>
+    </ComponentGroup>
+
     <Feature Id="MainFeature" Title="Ziptide" Level="1">
       <ComponentGroupRef Id="ZiptideComponents" />
+      <ComponentGroupRef Id="ZiptideWinUiApp" />
     </Feature>
   </Package>
 </Wix>

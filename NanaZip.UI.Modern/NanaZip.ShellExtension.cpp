@@ -1,4 +1,4 @@
-﻿/*
+/*
  * PROJECT:    NanaZip
  * FILE:       NanaZip.ShellExtension.cpp
  * PURPOSE:    Implementation for NanaZip Shell Extension
@@ -174,6 +174,17 @@ namespace
             return ModernPath;
         }
         return Dir + L"Ziptide.exe";
+    }
+
+    static UString GetZiptideUiPath()
+    {
+        UString Dir = fs2us(NWindows::NDLL::GetModuleDirPrefix());
+        UString WinUiPath = Dir + L"App\\Ziptide.App.exe";
+        if (::GetFileAttributesW(WinUiPath) != INVALID_FILE_ATTRIBUTES)
+        {
+            return WinUiPath;
+        }
+        return ::GetNanaZipPath();
     }
 }
 
@@ -437,7 +448,7 @@ namespace NanaZip::ShellExtension
 
                 UString params;
                 params = GetQuotedString(FilePaths[0].c_str());
-                NWindows::MyCreateProcess(::GetNanaZipPath(), params);
+                NWindows::MyCreateProcess(::GetZiptideUiPath(), params);
 
                 break;
             }

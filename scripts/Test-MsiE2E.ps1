@@ -175,7 +175,11 @@ try {
         'NanaZip.ZS.Codecs.dll',
         'Ziptide.Sandbox.Broker.dll',
         'Ziptide.Sandbox.Worker.exe',
-        'Ziptide.RustCodecs.dll'
+        'Ziptide.RustCodecs.dll',
+        'App\Ziptide.App.exe',
+        'App\Ziptide.App.dll',
+        'App\Ziptide.App.Core.dll',
+        'App\Ziptide.App.Interop.dll'
     )
     foreach ($fileName in $requiredFiles) {
         $fullPath = Join-Path $installDir $fileName
@@ -311,8 +315,8 @@ try {
     Write-Host "  [OK] RegisteredApplications and FileAssociations (.7z, .zip, .zst) verified"
 
     $openCmd = (Get-ItemProperty -LiteralPath 'HKLM:\Software\Classes\Ziptide.Archive\shell\open\command').'(default)'
-    if ([string]::IsNullOrWhiteSpace($openCmd) -or $openCmd -notmatch 'Ziptide\.exe') {
-        throw "HKLM:\Software\Classes\Ziptide.Archive\shell\open\command does not point to Ziptide.exe: '$openCmd'"
+    if ([string]::IsNullOrWhiteSpace($openCmd) -or $openCmd -notmatch 'Ziptide\.App\.exe') {
+        throw "HKLM:\Software\Classes\Ziptide.Archive\shell\open\command does not point to Ziptide.App.exe: '$openCmd'"
     }
     Write-Host "  [OK] ProgId open command verified: $openCmd"
 

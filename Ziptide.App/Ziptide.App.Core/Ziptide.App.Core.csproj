@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <RootNamespace>Ziptide.App.Core</RootNamespace>
+    <AssemblyName>Ziptide.App.Core</AssemblyName>
+  </PropertyGroup>
+</Project>

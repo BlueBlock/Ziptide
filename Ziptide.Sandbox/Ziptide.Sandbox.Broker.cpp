@@ -646,18 +646,54 @@ namespace
         outWorker.PipeRead = hBrokerRead;
         outWorker.Tier = tier;
 
-        // Verify worker initialized cleanly and can communicate over IPC
+        // Verify worker initialized cleanly and can communicate over IPC.
+        // Guard the initial OpPing reply with a bounded timeout so a worker stalled
+        // during LPAC/AppContainer loader init (e.g., portable folder without LPAC ACL)
+        // cleanly falls back to the next tier instead of hanging indefinitely.
         std::vector<uint8_t> empty;
         MsgType rxType{};
         std::vector<uint8_t> rxPayload;
-        if (!SendFrame(outWorker.PipeWrite, MsgType::OpPing, empty) ||
+        bool handshakeReady = false;
+        if (SendFrame(outWorker.PipeWrite, MsgType::OpPing, empty))
+        {
+            constexpr ULONGLONG kStartupHandshakeTimeoutMs = 3000;
+            const ULONGLONG startTick = ::GetTickCount64();
+            while (true)
+            {
+                DWORD bytesAvail = 0;
+                if (!::PeekNamedPipe(outWorker.PipeRead, nullptr, 0, nullptr, &bytesAvail, nullptr))
+                {
+                    break;
+                }
+                if (bytesAvail > 0)
+                {
+                    handshakeReady = true;
+                    break;
+                }
+                if (::WaitForSingleObject(outWorker.Process, 0) == WAIT_OBJECT_0)
+                {
+                    break;
+                }
+                if (::GetTickCount64() - startTick >= kStartupHandshakeTimeoutMs)
+                {
+                    outError = ERROR_TIMEOUT;
+                    break;
+                }
+                ::Sleep(10);
+            }
+        }
+
+        if (!handshakeReady ||
             !RecvFrame(outWorker.PipeRead, rxType, rxPayload) ||
             rxType != MsgType::Response)
         {
             DWORD exitCode = ERROR_GEN_FAILURE;
             ::WaitForSingleObject(outWorker.Process, 250);
             ::GetExitCodeProcess(outWorker.Process, &exitCode);
-            outError = (exitCode != 0 && exitCode != STILL_ACTIVE) ? exitCode : ERROR_BROKEN_PIPE;
+            if (outError == ERROR_SUCCESS)
+            {
+                outError = (exitCode != 0 && exitCode != STILL_ACTIVE) ? exitCode : ERROR_BROKEN_PIPE;
+            }
             outWorker.TerminateAndClose();
             return false;
         }

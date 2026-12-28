@@ -1,0 +1,844 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+  x:Class="Ziptide.App.WinUI.MainWindow"
+  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+  xmlns:models="using:Ziptide.App.WinUI.Models"
+  Title="Ziptide">
+
+  <Window.SystemBackdrop>
+    <MicaBackdrop Kind="BaseAlt" />
+  </Window.SystemBackdrop>
+
+  <Grid
+    x:Name="RootGrid"
+    AllowDrop="True"
+    DragOver="RootGrid_DragOver"
+    Drop="RootGrid_Drop">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="48" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+      <RowDefinition Height="32" />
+    </Grid.RowDefinitions>
+
+    <!-- ROW 0: Custom Extended Windows 11 Titlebar -->
+    <Grid
+      x:Name="AppTitleBar"
+      Grid.Row="0"
+      Padding="16,0,152,0">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="Auto" />
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="Auto" />
+      </Grid.ColumnDefinitions>
+
+      <StackPanel
+        Grid.Column="0"
+        Orientation="Horizontal"
+        Spacing="10"
+        VerticalAlignment="Center">
+        <Image
+          Source="ms-appx:///Assets/Ziptide.png"
+          Width="20"
+          Height="20" />
+        <TextBlock
+          Text="Ziptide"
+          Style="{StaticResource BodyStrongTextBlockStyle}"
+          VerticalAlignment="Center" />
+        <TextBlock
+          x:Name="TitleBarArchiveText"
+          Text=""
+          Opacity="0.65"
+          VerticalAlignment="Center"
+          TextTrimming="CharacterEllipsis"
+          MaxWidth="420" />
+      </StackPanel>
+
+      <!-- Live Clickable Security Shield Pill in Titlebar -->
+      <Button
+        x:Name="SecurityShieldButton"
+        Grid.Column="2"
+        AutomationProperties.AutomationId="SecurityShieldPillButton"
+        Click="SecurityShieldButton_Click"
+        Padding="10,4"
+        CornerRadius="14"
+        VerticalAlignment="Center"
+        Background="{ThemeResource ZiptideShieldSafeBg}"
+        BorderBrush="{ThemeResource ZiptideShieldSafeBorder}"
+        BorderThickness="1"
+        ToolTipService.ToolTip="Active isolation tier &amp; parser engine (click to toggle Security Inspector)">
+        <StackPanel Orientation="Horizontal" Spacing="6">
+          <FontIcon
+            x:Name="SecurityShieldIcon"
+            Glyph="&#xEA18;"
+            FontSize="13"
+            Foreground="{ThemeResource ZiptideShieldSafeFg}" />
+          <TextBlock
+            x:Name="SecurityShieldText"
+            Text="Probing LPAC…"
+            FontSize="12"
+            FontWeight="SemiBold"
+            Foreground="{ThemeResource ZiptideShieldSafeFg}" />
+        </StackPanel>
+      </Button>
+    </Grid>
+
+    <!-- ROW 1: Fluent 2 Labeled Action Ribbon -->
+    <Border
+      Grid.Row="1"
+      Margin="16,2,16,8"
+      Padding="10,8"
+      CornerRadius="10"
+      Background="{ThemeResource ZiptideSurfaceCard}"
+      BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+      BorderThickness="1">
+      <Grid ColumnSpacing="8">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+
+        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+          <SplitButton
+            x:Name="ExtractPrimaryButton"
+            AutomationProperties.AutomationId="ExtractPrimaryButton"
+            Height="34"
+            Click="ExtractSplitButton_Click"
+            IsEnabled="False"
+            ToolTipService.ToolTip="Extract archive (Ctrl+E)">
+            <SplitButton.Content>
+              <StackPanel Orientation="Horizontal" Spacing="7">
+                <FontIcon Glyph="&#xE8B5;" FontSize="15" />
+                <TextBlock Text="Extract" FontWeight="SemiBold" />
+              </StackPanel>
+            </SplitButton.Content>
+            <SplitButton.Flyout>
+              <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                <MenuFlyoutItem Text="Extract to dialog…" Click="ExtractButton_Click">
+                  <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8B5;" /></MenuFlyoutItem.Icon>
+                </MenuFlyoutItem>
+                <MenuFlyoutItem Text="Extract to subfolder here" Click="QuickExtractSubfolder_Click">
+                  <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8F4;" /></MenuFlyoutItem.Icon>
+                </MenuFlyoutItem>
+                <MenuFlyoutItem Text="Extract directly here" Click="QuickExtractHere_Click">
+                  <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8DE;" /></MenuFlyoutItem.Icon>
+                </MenuFlyoutItem>
+              </MenuFlyout>
+            </SplitButton.Flyout>
+          </SplitButton>
+
+          <Button
+            x:Name="OpenArchiveButton"
+            AutomationProperties.AutomationId="OpenArchiveButton"
+            Style="{StaticResource ZiptideToolbarButtonStyle}"
+            Click="OpenArchiveButton_Click"
+            ToolTipService.ToolTip="Open archive (Ctrl+O)">
+            <Button.KeyboardAccelerators>
+              <KeyboardAccelerator Key="O" Modifiers="Control" />
+            </Button.KeyboardAccelerators>
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <FontIcon Glyph="&#xE8E5;" FontSize="15" />
+              <TextBlock Text="Open" />
+            </StackPanel>
+          </Button>
+
+          <Button
+            x:Name="CreateArchiveButton"
+            AutomationProperties.AutomationId="CreateArchiveButton"
+            Style="{StaticResource ZiptideToolbarButtonStyle}"
+            Click="CreateArchiveButton_Click"
+            ToolTipService.ToolTip="Create new archive (Ctrl+N)">
+            <Button.KeyboardAccelerators>
+              <KeyboardAccelerator Key="N" Modifiers="Control" />
+            </Button.KeyboardAccelerators>
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <FontIcon Glyph="&#xE710;" FontSize="15" />
+              <TextBlock Text="Create" />
+            </StackPanel>
+          </Button>
+
+          <AppBarSeparator Margin="2,0" Height="20" />
+
+          <Button
+            x:Name="AddFilesButton"
+            AutomationProperties.AutomationId="AddFilesButton"
+            Style="{StaticResource ZiptideToolbarButtonStyle}"
+            Click="AddFilesButton_Click"
+            IsEnabled="False">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <FontIcon Glyph="&#xE8F4;" FontSize="15" />
+              <TextBlock Text="Add" />
+            </StackPanel>
+          </Button>
+
+          <Button
+            x:Name="TestArchiveButton"
+            AutomationProperties.AutomationId="TestArchiveButton"
+            Style="{StaticResource ZiptideToolbarButtonStyle}"
+            Click="TestArchiveButton_Click"
+            IsEnabled="False">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <FontIcon Glyph="&#xE73E;" FontSize="15" />
+              <TextBlock Text="Test" />
+            </StackPanel>
+          </Button>
+
+          <Button
+            x:Name="DeleteEntriesButton"
+            AutomationProperties.AutomationId="DeleteEntriesButton"
+            Style="{StaticResource ZiptideToolbarButtonStyle}"
+            Click="DeleteEntriesButton_Click"
+            IsEnabled="False">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <FontIcon Glyph="&#xE74D;" FontSize="15" />
+              <TextBlock Text="Delete" />
+            </StackPanel>
+          </Button>
+
+          <Button
+            x:Name="HashButton"
+            AutomationProperties.AutomationId="HashButton"
+            Style="{StaticResource ZiptideToolbarButtonStyle}"
+            Click="HashButton_Click"
+            IsEnabled="False">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <FontIcon Glyph="&#xE8D7;" FontSize="15" />
+              <TextBlock Text="Hash" />
+            </StackPanel>
+          </Button>
+        </StackPanel>
+
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+          <AutoSuggestBox
+            x:Name="SearchBox"
+            AutomationProperties.AutomationId="ArchiveSearchBox"
+            Width="185"
+            PlaceholderText="Filter files…"
+            QueryIcon="Find"
+            IsEnabled="False"
+            TextChanged="SearchBox_TextChanged" />
+
+          <ToggleButton
+            x:Name="InspectorToggleButton"
+            AutomationProperties.AutomationId="InspectorToggleButton"
+            IsChecked="True"
+            Height="34"
+            Padding="10,6"
+            CornerRadius="6"
+            Click="InspectorToggleButton_Click"
+            ToolTipService.ToolTip="Toggle Security &amp; Details Inspector">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <FontIcon Glyph="&#xE946;" FontSize="14" />
+              <TextBlock Text="Inspector" />
+            </StackPanel>
+          </ToggleButton>
+
+          <Button
+            x:Name="ThemeToggleButton"
+            AutomationProperties.AutomationId="ThemeToggleButton"
+            Style="{StaticResource ZiptideToolbarButtonStyle}"
+            Click="ThemeToggleButton_Click"
+            ToolTipService.ToolTip="Switch Dark / Light theme">
+            <FontIcon x:Name="ThemeToggleIcon" Glyph="&#xE708;" FontSize="15" />
+          </Button>
+
+          <Button
+            x:Name="SettingsButton"
+            AutomationProperties.AutomationId="SettingsPoliciesButton"
+            Style="{StaticResource ZiptideToolbarButtonStyle}"
+            Click="SettingsButton_Click"
+            ToolTipService.ToolTip="Settings &amp; Enterprise GPO Policies">
+            <FontIcon Glyph="&#xE713;" FontSize="15" />
+          </Button>
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <!-- ROW 2: Live Operation Progress & Policy Notification Banner -->
+    <StackPanel Grid.Row="2" Margin="16,0,16,0" Spacing="6">
+      <InfoBar
+        x:Name="StatusInfoBar"
+        AutomationProperties.AutomationId="StatusInfoBar"
+        IsOpen="False"
+        IsClosable="True"
+        Margin="0,0,0,8" />
+
+      <Border
+        x:Name="ProgressPanel"
+        Visibility="Collapsed"
+        Margin="0,0,0,8"
+        Padding="14,10"
+        CornerRadius="8"
+        Background="{ThemeResource ZiptideSurfaceElevated}"
+        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+        BorderThickness="1">
+        <Grid ColumnSpacing="12">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+          <StackPanel Grid.Column="0" Spacing="6">
+            <TextBlock x:Name="ProgressStatusText" Text="Working…" FontWeight="SemiBold" />
+            <ProgressBar x:Name="OperationProgressBar" Minimum="0" Maximum="100" Value="0" />
+          </StackPanel>
+          <Button
+            x:Name="CancelOperationButton"
+            Grid.Column="1"
+            Content="Cancel"
+            VerticalAlignment="Center"
+            Click="CancelOperationButton_Click" />
+        </Grid>
+      </Border>
+    </StackPanel>
+
+    <!-- ROW 3: Main Workspace (Welcome Landing OR Archive Browser + Inspector) -->
+    <Grid Grid.Row="3" Margin="16,0,16,8">
+
+      <!-- A) WELCOME / DROP-ZONE VIEW -->
+      <ScrollViewer x:Name="WelcomeView" Visibility="Visible" VerticalScrollBarVisibility="Auto">
+        <StackPanel
+          MaxWidth="860"
+          HorizontalAlignment="Center"
+          VerticalAlignment="Center"
+          Spacing="16"
+          Padding="0,14,0,14">
+
+          <!-- Hero Identity -->
+          <StackPanel Orientation="Horizontal" Spacing="14" HorizontalAlignment="Center">
+            <Image Source="ms-appx:///Assets/Ziptide.png" Width="48" Height="48" />
+            <StackPanel VerticalAlignment="Center" Spacing="2">
+              <TextBlock Text="Ziptide" Style="{StaticResource TitleLargeTextBlockStyle}" />
+              <TextBlock
+                Text="Zero-telemetry, LPAC-sandboxed archive manager with pure-Rust codecs"
+                Style="{StaticResource BodyTextBlockStyle}"
+                Opacity="0.72" />
+            </StackPanel>
+          </StackPanel>
+
+          <!-- Tactile Drop Zone Card -->
+          <Border
+            x:Name="DropZoneCard"
+            AutomationProperties.AutomationId="WelcomeDropZone"
+            Padding="28,22"
+            CornerRadius="14"
+            Background="{ThemeResource ZiptideDropZoneBg}"
+            BorderBrush="{ThemeResource ZiptideDropZoneBorder}"
+            BorderThickness="1.5">
+            <StackPanel HorizontalAlignment="Center" Spacing="10">
+              <FontIcon
+                Glyph="&#xE896;"
+                FontSize="30"
+                Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                HorizontalAlignment="Center" />
+              <TextBlock
+                Text="Drop an archive to inspect safely, or drop files to compress"
+                Style="{StaticResource SubtitleTextBlockStyle}"
+                HorizontalAlignment="Center" />
+              <TextBlock
+                Text="Supports .zip, .7z, .tar, .gz, .zst, .rar, .iso, .wim, .cab and 50+ formats — every archive opens inside Ziptide's security boundary."
+                Opacity="0.72"
+                TextAlignment="Center"
+                TextWrapping="Wrap"
+                MaxWidth="560" />
+              <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Center" Margin="0,6,0,0">
+                <Button
+                  AutomationProperties.AutomationId="WelcomeOpenButton"
+                  Style="{StaticResource AccentButtonStyle}"
+                  Padding="18,9"
+                  CornerRadius="6"
+                  Click="OpenArchiveButton_Click">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <FontIcon Glyph="&#xE8E5;" FontSize="15" />
+                    <TextBlock Text="Open Archive" FontWeight="SemiBold" />
+                  </StackPanel>
+                </Button>
+                <Button
+                  AutomationProperties.AutomationId="WelcomeCreateButton"
+                  Padding="18,9"
+                  CornerRadius="6"
+                  Click="CreateArchiveButton_Click">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <FontIcon Glyph="&#xE710;" FontSize="15" />
+                    <TextBlock Text="Create Archive" />
+                  </StackPanel>
+                </Button>
+              </StackPanel>
+            </StackPanel>
+          </Border>
+
+          <!-- 3-Column Live Security Readiness Strip -->
+          <Grid ColumnSpacing="12">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <Border
+              Grid.Column="0"
+              Padding="16"
+              CornerRadius="10"
+              Background="{ThemeResource ZiptideSurfaceCard}"
+              BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+              BorderThickness="1">
+              <StackPanel Spacing="6">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <FontIcon Glyph="&#xEA18;" FontSize="16" Foreground="{ThemeResource ZiptideShieldSafeFg}" />
+                  <TextBlock Text="Parser Sandbox" FontWeight="SemiBold" />
+                </StackPanel>
+                <TextBlock x:Name="WelcomeTierValue" Text="Probing…" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                <TextBlock
+                  x:Name="WelcomeTierSub"
+                  Text="Zero-capability out-of-process worker"
+                  FontSize="12"
+                  Opacity="0.7"
+                  TextWrapping="Wrap" />
+              </StackPanel>
+            </Border>
+
+            <Border
+              Grid.Column="1"
+              Padding="16"
+              CornerRadius="10"
+              Background="{ThemeResource ZiptideSurfaceCard}"
+              BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+              BorderThickness="1">
+              <StackPanel Spacing="6">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <FontIcon Glyph="&#xE943;" FontSize="16" Foreground="{ThemeResource ZiptideShieldInfoFg}" />
+                  <TextBlock Text="Pure-Rust Codecs" FontWeight="SemiBold" />
+                </StackPanel>
+                <TextBlock x:Name="WelcomeRustValue" Text="Prefer" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                <TextBlock
+                  x:Name="WelcomeRustSub"
+                  Text="zip, tar, gzip, zstd (zero C deps)"
+                  FontSize="12"
+                  Opacity="0.7"
+                  TextWrapping="Wrap" />
+              </StackPanel>
+            </Border>
+
+            <Border
+              Grid.Column="2"
+              Padding="16"
+              CornerRadius="10"
+              Background="{ThemeResource ZiptideSurfaceCard}"
+              BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+              BorderThickness="1">
+              <StackPanel Spacing="6">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <FontIcon Glyph="&#xE72E;" FontSize="16" Foreground="{ThemeResource ZiptideShieldSafeFg}" />
+                  <TextBlock Text="Structural Risk Gate" FontWeight="SemiBold" />
+                </StackPanel>
+                <TextBlock x:Name="WelcomeRiskValue" Text="BlockCritical" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                <TextBlock
+                  x:Name="WelcomeRiskSub"
+                  Text="Path traversal, BiDi &amp; DOS device guard"
+                  FontSize="12"
+                  Opacity="0.7"
+                  TextWrapping="Wrap" />
+              </StackPanel>
+            </Border>
+          </Grid>
+
+          <!-- Recent Archives List -->
+          <Border
+            x:Name="RecentArchivesCard"
+            Visibility="Collapsed"
+            Padding="16"
+            CornerRadius="10"
+            Background="{ThemeResource ZiptideSurfaceCard}"
+            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+            BorderThickness="1">
+            <StackPanel Spacing="10">
+              <TextBlock Text="Recent Archives" Style="{StaticResource BodyStrongTextBlockStyle}" />
+              <ListView
+                x:Name="RecentArchivesList"
+                SelectionMode="None"
+                IsItemClickEnabled="True"
+                ItemClick="RecentArchivesList_ItemClick">
+                <ListView.ItemTemplate>
+                  <DataTemplate>
+                    <Grid Padding="4,8" ColumnSpacing="12">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                      </Grid.ColumnDefinitions>
+                      <FontIcon Grid.Column="0" Glyph="&#xF012;" FontSize="18" Foreground="#FF2DD4BF" VerticalAlignment="Center" />
+                      <StackPanel Grid.Column="1" Spacing="2">
+                        <TextBlock Text="{Binding FileName}" FontWeight="SemiBold" />
+                        <TextBlock Text="{Binding Path}" FontSize="12" Opacity="0.65" TextTrimming="CharacterEllipsis" />
+                      </StackPanel>
+                      <TextBlock Grid.Column="2" Text="{Binding SizeText}" FontSize="12" Opacity="0.75" VerticalAlignment="Center" />
+                    </Grid>
+                  </DataTemplate>
+                </ListView.ItemTemplate>
+              </ListView>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </ScrollViewer>
+
+      <!-- B) ARCHIVE BROWSER + SECURITY INSPECTOR -->
+      <Grid x:Name="BrowserView" Visibility="Collapsed" ColumnSpacing="12">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition x:Name="InspectorColumn" Width="304" />
+        </Grid.ColumnDefinitions>
+
+        <!-- Left: Archive File Table Surface -->
+        <Border
+          Grid.Column="0"
+          CornerRadius="10"
+          Background="{ThemeResource ZiptideSurfaceCard}"
+          BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+          BorderThickness="1">
+          <Grid>
+            <Grid.RowDefinitions>
+              <RowDefinition Height="46" />
+              <RowDefinition Height="36" />
+              <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <!-- Navigation & Breadcrumb Strip -->
+            <Grid
+              Grid.Row="0"
+              Padding="12,0"
+              BorderBrush="{ThemeResource ZiptideRowDivider}"
+              BorderThickness="0,0,0,1">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+
+              <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                <Button
+                  x:Name="UpFolderButton"
+                  AutomationProperties.AutomationId="UpFolderButton"
+                  Style="{StaticResource SubtleButtonStyle}"
+                  Width="32"
+                  Height="32"
+                  Padding="0"
+                  Click="UpFolderButton_Click"
+                  ToolTipService.ToolTip="Up one folder (Backspace)">
+                  <FontIcon Glyph="&#xE74A;" FontSize="13" />
+                </Button>
+                <Button
+                  x:Name="CloseArchiveButton"
+                  AutomationProperties.AutomationId="CloseArchiveButton"
+                  Style="{StaticResource SubtleButtonStyle}"
+                  Width="32"
+                  Height="32"
+                  Padding="0"
+                  Click="CloseArchiveButton_Click"
+                  ToolTipService.ToolTip="Close archive">
+                  <FontIcon Glyph="&#xE80F;" FontSize="13" />
+                </Button>
+              </StackPanel>
+
+              <BreadcrumbBar
+                x:Name="ArchiveBreadcrumbBar"
+                AutomationProperties.AutomationId="ArchiveBreadcrumbBar"
+                Grid.Column="1"
+                Margin="8,0"
+                VerticalAlignment="Center"
+                ItemClicked="ArchiveBreadcrumbBar_ItemClicked">
+                <BreadcrumbBar.ItemTemplate>
+                  <DataTemplate x:DataType="models:BreadcrumbSegment">
+                    <TextBlock Text="{x:Bind Label}" FontWeight="SemiBold" />
+                  </DataTemplate>
+                </BreadcrumbBar.ItemTemplate>
+              </BreadcrumbBar>
+
+              <TextBlock
+                x:Name="ArchiveHeaderSummary"
+                Grid.Column="2"
+                VerticalAlignment="Center"
+                FontSize="12"
+                Opacity="0.72" />
+            </Grid>
+
+            <!-- Sortable Column Header Row -->
+            <Grid
+              Grid.Row="1"
+              Padding="16,0,20,0"
+              Background="{ThemeResource ZiptideSurfaceElevated}"
+              BorderBrush="{ThemeResource ZiptideRowDivider}"
+              BorderThickness="0,0,0,1">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" MinWidth="220" />
+                <ColumnDefinition Width="82" />
+                <ColumnDefinition Width="82" />
+                <ColumnDefinition Width="54" />
+                <ColumnDefinition Width="138" />
+                <ColumnDefinition Width="78" />
+              </Grid.ColumnDefinitions>
+
+              <Button Grid.Column="0" Style="{StaticResource SubtleButtonStyle}" HorizontalAlignment="Left" Padding="4,2" Tag="Name" Click="ColumnHeader_Click">
+                <TextBlock Text="Name" FontSize="12" FontWeight="SemiBold" Opacity="0.82" />
+              </Button>
+              <Button Grid.Column="1" Style="{StaticResource SubtleButtonStyle}" HorizontalAlignment="Right" Padding="4,2" Tag="Size" Click="ColumnHeader_Click">
+                <TextBlock Text="Size" FontSize="12" FontWeight="SemiBold" Opacity="0.82" />
+              </Button>
+              <Button Grid.Column="2" Style="{StaticResource SubtleButtonStyle}" HorizontalAlignment="Right" Padding="4,2" Tag="PackedSize" Click="ColumnHeader_Click">
+                <TextBlock Text="Packed" FontSize="12" FontWeight="SemiBold" Opacity="0.82" />
+              </Button>
+              <Button Grid.Column="3" Style="{StaticResource SubtleButtonStyle}" HorizontalAlignment="Right" Padding="4,2" Tag="Ratio" Click="ColumnHeader_Click">
+                <TextBlock Text="Ratio" FontSize="12" FontWeight="SemiBold" Opacity="0.82" />
+              </Button>
+              <Button Grid.Column="4" Style="{StaticResource SubtleButtonStyle}" HorizontalAlignment="Left" Padding="10,2" Tag="Modified" Click="ColumnHeader_Click">
+                <TextBlock Text="Modified" FontSize="12" FontWeight="SemiBold" Opacity="0.82" />
+              </Button>
+              <Button Grid.Column="5" Style="{StaticResource SubtleButtonStyle}" HorizontalAlignment="Left" Padding="4,2" Tag="Method" Click="ColumnHeader_Click">
+                <TextBlock Text="Method" FontSize="12" FontWeight="SemiBold" Opacity="0.82" />
+              </Button>
+            </Grid>
+
+            <!-- Spacious Archive Items ListView -->
+            <ListView
+              x:Name="ArchiveEntriesList"
+              AutomationProperties.AutomationId="ArchiveEntriesListView"
+              Grid.Row="2"
+              SelectionMode="Extended"
+              DoubleTapped="ArchiveEntriesList_DoubleTapped"
+              KeyDown="ArchiveEntriesList_KeyDown"
+              RightTapped="ArchiveEntriesList_RightTapped"
+              SelectionChanged="ArchiveEntriesList_SelectionChanged"
+              Padding="4,4">
+              <ListView.ContextFlyout>
+                <MenuFlyout x:Name="EntryContextMenu">
+                  <MenuFlyoutItem x:Name="CtxPreviewOrOpen" Text="Preview / Open" Click="CtxPreviewOrOpen_Click">
+                    <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8A0;" /></MenuFlyoutItem.Icon>
+                  </MenuFlyoutItem>
+                  <MenuFlyoutItem Text="Extract selected…" Click="ExtractButton_Click">
+                    <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8B5;" /></MenuFlyoutItem.Icon>
+                  </MenuFlyoutItem>
+                  <MenuFlyoutItem Text="Copy path" Click="CtxCopyPath_Click">
+                    <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8C8;" /></MenuFlyoutItem.Icon>
+                  </MenuFlyoutItem>
+                  <MenuFlyoutSeparator />
+                  <MenuFlyoutItem Text="Delete from archive" Click="DeleteEntriesButton_Click">
+                    <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE74D;" /></MenuFlyoutItem.Icon>
+                  </MenuFlyoutItem>
+                </MenuFlyout>
+              </ListView.ContextFlyout>
+              <ListView.ItemContainerStyle>
+                <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+                  <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                  <Setter Property="MinHeight" Value="40" />
+                  <Setter Property="Padding" Value="12,0,16,0" />
+                </Style>
+              </ListView.ItemContainerStyle>
+              <ListView.ItemTemplate>
+                <DataTemplate x:DataType="models:FileRowViewModel">
+                  <Grid Height="40">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*" MinWidth="220" />
+                      <ColumnDefinition Width="82" />
+                      <ColumnDefinition Width="82" />
+                      <ColumnDefinition Width="54" />
+                      <ColumnDefinition Width="138" />
+                      <ColumnDefinition Width="78" />
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                      <FontIcon Glyph="{x:Bind IconGlyph}" Foreground="{x:Bind IconBrush}" FontSize="16" />
+                      <TextBlock
+                        Text="{x:Bind DisplayName}"
+                        VerticalAlignment="Center"
+                        TextTrimming="CharacterEllipsis" />
+                      <TextBlock
+                        Text="{x:Bind SecondaryMeta}"
+                        Visibility="{x:Bind SecondaryMetaVisibility}"
+                        FontSize="11"
+                        Opacity="0.58"
+                        VerticalAlignment="Center" />
+                      <FontIcon
+                        Glyph="&#xE72E;"
+                        FontSize="12"
+                        Visibility="{x:Bind LockVisibility}"
+                        Foreground="#FFFBBF24"
+                        ToolTipService.ToolTip="Encrypted entry" />
+                      <FontIcon
+                        Glyph="&#xE71B;"
+                        FontSize="12"
+                        Visibility="{x:Bind SymlinkVisibility}"
+                        Foreground="#FF38BDF8"
+                        ToolTipService.ToolTip="Symbolic link" />
+                    </StackPanel>
+
+                    <TextBlock
+                      Grid.Column="1"
+                      Text="{x:Bind SizeText}"
+                      HorizontalAlignment="Right"
+                      VerticalAlignment="Center"
+                      FontSize="13"
+                      Opacity="0.88" />
+                    <TextBlock
+                      Grid.Column="2"
+                      Text="{x:Bind PackedSizeText}"
+                      HorizontalAlignment="Right"
+                      VerticalAlignment="Center"
+                      FontSize="13"
+                      Opacity="0.72" />
+                    <TextBlock
+                      Grid.Column="3"
+                      Text="{x:Bind RatioText}"
+                      HorizontalAlignment="Right"
+                      VerticalAlignment="Center"
+                      FontSize="12"
+                      Opacity="0.68" />
+                    <TextBlock
+                      Grid.Column="4"
+                      Text="{x:Bind ModifiedText}"
+                      Margin="10,0,0,0"
+                      VerticalAlignment="Center"
+                      FontSize="12"
+                      Opacity="0.78" />
+                    <TextBlock
+                      Grid.Column="5"
+                      Text="{x:Bind MethodText}"
+                      VerticalAlignment="Center"
+                      FontSize="12"
+                      Opacity="0.78"
+                      TextTrimming="CharacterEllipsis" />
+                  </Grid>
+                </DataTemplate>
+              </ListView.ItemTemplate>
+            </ListView>
+          </Grid>
+        </Border>
+
+        <!-- Right: Security & Details Inspector Panel -->
+        <Border
+          x:Name="InspectorPanel"
+          AutomationProperties.AutomationId="SecurityInspectorPanel"
+          Grid.Column="1"
+          CornerRadius="10"
+          Background="{ThemeResource ZiptideSurfaceCard}"
+          BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+          BorderThickness="1">
+          <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="16">
+            <StackPanel Spacing="16">
+
+              <!-- Security Posture Card -->
+              <StackPanel Spacing="10">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <FontIcon x:Name="InspectorShieldIcon" Glyph="&#xEA18;" FontSize="18" Foreground="{ThemeResource ZiptideShieldSafeFg}" />
+                  <TextBlock Text="Security &amp; Sandbox" Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" />
+                </StackPanel>
+
+                <Border
+                  x:Name="InspectorParserPill"
+                  Padding="10,8"
+                  CornerRadius="8"
+                  Background="{ThemeResource ZiptideShieldSafeBg}"
+                  BorderBrush="{ThemeResource ZiptideShieldSafeBorder}"
+                  BorderThickness="1">
+                  <StackPanel Spacing="2">
+                    <TextBlock x:Name="InspectorParserTitle" Text="Pure Rust (zip)" FontWeight="SemiBold" Foreground="{ThemeResource ZiptideShieldSafeFg}" />
+                    <TextBlock x:Name="InspectorPolicySubtitle" Text="Risk Gate: BlockCritical • Zero network" FontSize="11" Opacity="0.82" />
+                  </StackPanel>
+                </Border>
+
+                <ItemsControl x:Name="SecurityFindingsList">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="models:SecurityFindingViewModel">
+                      <Grid Margin="0,4" ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="Auto" />
+                          <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <FontIcon Grid.Column="0" Glyph="{x:Bind Glyph}" Foreground="{x:Bind AccentBrush}" FontSize="13" VerticalAlignment="Top" Margin="0,2,0,0" />
+                        <StackPanel Grid.Column="1" Spacing="2">
+                          <TextBlock Text="{x:Bind Title}" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap" />
+                          <TextBlock Text="{x:Bind Detail}" FontSize="11" Opacity="0.72" TextWrapping="Wrap" />
+                        </StackPanel>
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+
+              <MenuFlyoutSeparator />
+
+              <!-- Archive Compression & Metrics Card -->
+              <StackPanel Spacing="8">
+                <TextBlock Text="Archive Summary" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                <Grid RowSpacing="6" ColumnSpacing="8">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="110" />
+                    <ColumnDefinition Width="*" />
+                  </Grid.ColumnDefinitions>
+                  <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                  </Grid.RowDefinitions>
+
+                  <TextBlock Grid.Row="0" Grid.Column="0" Text="Format" FontSize="12" Opacity="0.68" />
+                  <TextBlock x:Name="InspectorFormatText" Grid.Row="0" Grid.Column="1" Text="—" FontSize="12" FontWeight="SemiBold" />
+
+                  <TextBlock Grid.Row="1" Grid.Column="0" Text="Uncompressed" FontSize="12" Opacity="0.68" />
+                  <TextBlock x:Name="InspectorUncompressedText" Grid.Row="1" Grid.Column="1" Text="—" FontSize="12" FontWeight="SemiBold" />
+
+                  <TextBlock Grid.Row="2" Grid.Column="0" Text="Packed size" FontSize="12" Opacity="0.68" />
+                  <TextBlock x:Name="InspectorPackedText" Grid.Row="2" Grid.Column="1" Text="—" FontSize="12" FontWeight="SemiBold" />
+
+                  <TextBlock Grid.Row="3" Grid.Column="0" Text="Expansion" FontSize="12" Opacity="0.68" />
+                  <TextBlock x:Name="InspectorExpansionText" Grid.Row="3" Grid.Column="1" Text="—" FontSize="12" FontWeight="SemiBold" />
+
+                  <TextBlock Grid.Row="4" Grid.Column="0" Text="Contents" FontSize="12" Opacity="0.68" />
+                  <TextBlock x:Name="InspectorCountsText" Grid.Row="4" Grid.Column="1" Text="—" FontSize="12" FontWeight="SemiBold" />
+                </Grid>
+
+                <ProgressBar x:Name="CompressionRatioBar" Minimum="0" Maximum="100" Value="0" Margin="0,4,0,0" />
+                <TextBlock x:Name="CompressionRatioCaption" Text="" FontSize="11" Opacity="0.65" />
+              </StackPanel>
+
+              <MenuFlyoutSeparator />
+
+              <!-- Selected Item Details -->
+              <StackPanel x:Name="SelectedItemPanel" Spacing="8">
+                <TextBlock Text="Selected Item" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                <TextBlock x:Name="SelectedItemName" Text="Select a file or folder to inspect" FontSize="12" Opacity="0.72" TextWrapping="Wrap" />
+                <TextBlock x:Name="SelectedItemDetails" Text="" FontSize="12" Opacity="0.82" TextWrapping="Wrap" />
+              </StackPanel>
+            </StackPanel>
+          </ScrollViewer>
+        </Border>
+      </Grid>
+    </Grid>
+
+    <!-- ROW 4: Compact Modern Status Bar -->
+    <Grid Grid.Row="4" Padding="20,0" Background="Transparent">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="Auto" />
+      </Grid.ColumnDefinitions>
+
+      <TextBlock
+        x:Name="BottomLeftStatusText"
+        Grid.Column="0"
+        Text="Ready • Zero network calls"
+        FontSize="12"
+        Opacity="0.72"
+        VerticalAlignment="Center" />
+
+      <TextBlock
+        x:Name="BottomRightStatusText"
+        Grid.Column="1"
+        Text="Ziptide 1.0 (.NET 11 • WinUI 3)"
+        FontSize="12"
+        Opacity="0.65"
+        VerticalAlignment="Center" />
+    </Grid>
+  </Grid>
+</Window>
