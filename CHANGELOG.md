@@ -2,6 +2,21 @@
 
 All notable changes to **Ziptide** are documented in this file.
 
+## [1.1.0] - 2026-12-28
+
+### Modern WinUI 3 Desktop UI (.NET 11)
+- **Native Windows 11 Fluent 2 / Mica Archive Manager (`Ziptide.App.exe`):** Ships self-contained inside both the WiX v5 MSI (`App\Ziptide.App.exe`) and the Full `.msixbundle`, with a labeled Fluent 2 command bar, breadcrumb navigation, sortable archive browser, live LPAC/Pure-Rust Security Inspector, safe read-only LPAC text preview, and modern Extract/Create/Hash/Policies dialogs.
+
+### Opt-In SHA-256 Verified MSI Updater & Enterprise Update GPOs
+- **Privacy-Respecting Update Check & Self-Updater (`WinHTTP` + Windows CNG):** Passive 24-hour cached update check in `Ziptide.App` (with in-app toggle and titlebar update pill) plus opt-in **Install Update** / `ZiptideCtl update --install` that downloads the matching `x64`/`arm64` `.msi`, verifies its SHA-256 digest strictly against `SHA256SUMS.txt` (or an Enterprise manifest `msi_sha256`), and launches `msiexec.exe /i <msi> /qb /norestart`.
+- **Zero-Network Archive Engine Guarantee Preserved:** All native/Rust archive-parsing, LPAC sandbox, Pure-Rust codec, shell-extension, and CLI (`ZiptideC.exe` / `ZiptideG.exe` / `Ziptide.exe`) binaries remain strictly network-free, enforced by Tier 1 PE import audits in CI.
+- **New Update GPO Policies (`HKLM\Software\Policies\BlueBlock\Ziptide`):** Added `DisableUpdateCheck`, `DisableSelfUpdate`, and `UpdateFeedUrl` (internal corporate JSON manifest over OS proxy & AD CS Trusted Roots) to `Documents/PolicyDefinitions/Ziptide.admx` and `en-US/Ziptide.adml`.
+
+### Zero-SDK Windows 11 Top-Level Context Menu & Companion Admin CLI
+- **Native Sparse MSIX Packing & Signing (Zero Windows SDK Required):** Built OS-native `AppxPackaging.dll` (`IAppxFactory`) + `mssign32.dll::SignerSignEx2` (`AppxSip.dll`) Sparse MSIX registration (`BlueBlock.Ziptide.Shell`, dedicated CLSID `8B6D2E41-5C9A-4F18-93E7-2A1D6F8C4E39`) directly into `Ziptide.App` Settings and `ZiptideCtl` — supporting `--self-sign` (auto-creates local cert + 1-time UAC trust), `--cert-thumbprint` (SHA-256 or SHA-1 for Enterprise AD CS / BYOC), and `--dev-mode`.
+- **Companion Admin CLI (`ZiptideCtl.exe`):** Installed alongside `Ziptide.App.exe` on machine `PATH` (sharing the `.NET 11` runtime) with `--json`, `--dry-run`, and deterministic exit codes (`0`/`1`/`2`) for `update`, `shell-menu`, `policy`, and `doctor`.
+- **Pre-Built Sparse MSIX Artifacts & Upgraded Signing Script:** CI now publishes unsigned `Ziptide-<ver>-x64-sparse.msix` and `arm64-sparse.msix` alongside the Full `.msixbundle` and MSIs; `scripts/Sign-ZiptideMsix.ps1` now supports both `.msixbundle` and single `.msix` packages, SHA-256/SHA-1 thumbprints, and `-SelfSign`.
+
 ## [1.0.0] - 2026-12-27
 
 Initial Windows Enterprise release of **Ziptide** — an independently maintained, zero-telemetry, build-from-source file archiver forked from [NanaZip](https://github.com/M2Team/NanaZip) and [7-Zip](https://7-zip.org/).

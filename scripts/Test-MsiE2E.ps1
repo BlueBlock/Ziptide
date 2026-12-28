@@ -179,7 +179,9 @@ try {
         'App\Ziptide.App.exe',
         'App\Ziptide.App.dll',
         'App\Ziptide.App.Core.dll',
-        'App\Ziptide.App.Interop.dll'
+        'App\Ziptide.App.Interop.dll',
+        'App\ZiptideCtl.exe',
+        'App\ZiptideCtl.dll'
     )
     foreach ($fileName in $requiredFiles) {
         $fullPath = Join-Path $installDir $fileName
@@ -236,6 +238,30 @@ try {
         throw "Expected Ziptide.RustCodecs.dll loaded in Prefer mode. Output:`n$($cliCheck.StdOut)"
     }
     Write-Host "  [OK] Pure-Rust codecs verified: RustParsers: Prefer (zip, tar, gzip, zstd)"
+
+    # Verify ZiptideCtl.exe is on machine PATH and reports policy/doctor/shell-menu JSON cleanly
+    $ctlPolicy = Invoke-ProcessChecked -FilePath 'cmd.exe' `
+        -ArgumentList @('/c', 'ZiptideCtl.exe', 'policy', '--json') `
+        -EnvironmentOverrides @{ 'PATH' = $machinePath }
+    $policyObj = $ctlPolicy.StdOut | ConvertFrom-Json
+    if ($policyObj.registry_path -notmatch 'BlueBlock\\Ziptide') {
+        throw "Unexpected ZiptideCtl policy JSON output: $($ctlPolicy.StdOut)"
+    }
+    $ctlDoctor = Invoke-ProcessChecked -FilePath 'cmd.exe' `
+        -ArgumentList @('/c', 'ZiptideCtl.exe', 'doctor', '--json') `
+        -EnvironmentOverrides @{ 'PATH' = $machinePath }
+    $doctorObj = $ctlDoctor.StdOut | ConvertFrom-Json
+    if ($doctorObj.overall_status -ne 'ok') {
+        throw "ZiptideCtl doctor did not return overall_status=ok: $($ctlDoctor.StdOut)"
+    }
+    $ctlShellDry = Invoke-ProcessChecked -FilePath 'cmd.exe' `
+        -ArgumentList @('/c', 'ZiptideCtl.exe', 'shell-menu', 'install', '--mode', 'sparse', '--self-sign', '--dry-run', '--json') `
+        -EnvironmentOverrides @{ 'PATH' = $machinePath }
+    $shellDryObj = $ctlShellDry.StdOut | ConvertFrom-Json
+    if (-not $shellDryObj.dry_run) {
+        throw "ZiptideCtl shell-menu dry-run failed: $($ctlShellDry.StdOut)"
+    }
+    Write-Host "  [OK] ZiptideCtl.exe verified on machine PATH (policy, doctor, shell-menu dry-run)"
 
     # =========================================================================
     # Step 3: Functional Archive Round-Trip (.zip, .7z, .tar + .zst) & ZiptideG.exe
@@ -483,6 +509,21 @@ try {
     $strictOkOut = Join-Path $workDir 'out-zip-strict-ok'
     [void](Invoke-ProcessChecked -FilePath $ziptideC -ArgumentList @('x', $zipPath, "-o$strictOkOut", '-y'))
     Assert-HashesMatch -SourceDir $sampleDir -ExtractedDir $strictOkOut -ExpectedHashes $expectedHashes -Label 'RustParsersMode=StrictOnly .zip'
+
+    # 5e: DisableUpdateCheck=1 blocks ZiptideCtl update cleanly with exit code 2 (zero network)
+    New-ItemProperty -LiteralPath $policyRegPath -Name 'DisableUpdateCheck' -PropertyType DWord -Value 1 -Force | Out-Null
+    $updBlocked = Invoke-ProcessChecked -FilePath 'cmd.exe' `
+        -ArgumentList @('/c', 'ZiptideCtl.exe', 'update', '--json') `
+        -AllowNonZero `
+        -EnvironmentOverrides @{ 'PATH' = $machinePath }
+    if ($updBlocked.ExitCode -ne 2) {
+        throw "Expected ZiptideCtl update to exit 2 under DisableUpdateCheck=1, got $($updBlocked.ExitCode): $($updBlocked.StdOut)"
+    }
+    $updObj = $updBlocked.StdOut | ConvertFrom-Json
+    if ($updObj.status -ne 'DisabledByPolicy') {
+        throw "Expected DisabledByPolicy status under DisableUpdateCheck=1, got: $($updBlocked.StdOut)"
+    }
+    Write-Host "  [OK] GPO DisableUpdateCheck=1 blocked ZiptideCtl update cleanly (exit 2, zero network)"
 
     # Clean up GPO policy before uninstall
     Remove-Item -LiteralPath $policyRegPath -Recurse -Force

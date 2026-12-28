@@ -38,6 +38,9 @@
         <category name="HandlerCodecRestrictions" displayName="$(string.HandlerCodecRestrictions)">
             <parentCategory ref="ZiptidePolicies" />
         </category>
+        <category name="UpdatesAndDeployment" displayName="$(string.UpdatesAndDeployment)">
+            <parentCategory ref="ZiptidePolicies" />
+        </category>
     </categories>
 
     <policies>
@@ -310,6 +313,51 @@
             <supportedOn ref="SUPPORTED_Ziptide10" />
             <elements>
                 <multiText id="BlockedCodecs" valueName="BlockedCodecs" />
+            </elements>
+        </policy>
+        <policy
+            name="DisableUpdateCheck"
+            class="Machine"
+            displayName="$(string.DisableUpdateCheck)"
+            explainText="$(string.DisableUpdateCheckExplain)"
+            key="SOFTWARE\Policies\BlueBlock\Ziptide"
+            valueName="DisableUpdateCheck">
+            <parentCategory ref="UpdatesAndDeployment" />
+            <supportedOn ref="SUPPORTED_Ziptide10" />
+            <enabledValue>
+                <decimal value="1" />
+            </enabledValue>
+            <disabledValue>
+                <decimal value="0" />
+            </disabledValue>
+        </policy>
+        <policy
+            name="DisableSelfUpdate"
+            class="Machine"
+            displayName="$(string.DisableSelfUpdate)"
+            explainText="$(string.DisableSelfUpdateExplain)"
+            key="SOFTWARE\Policies\BlueBlock\Ziptide"
+            valueName="DisableSelfUpdate">
+            <parentCategory ref="UpdatesAndDeployment" />
+            <supportedOn ref="SUPPORTED_Ziptide10" />
+            <enabledValue>
+                <decimal value="1" />
+            </enabledValue>
+            <disabledValue>
+                <decimal value="0" />
+            </disabledValue>
+        </policy>
+        <policy
+            name="UpdateFeedUrl"
+            class="Machine"
+            displayName="$(string.UpdateFeedUrl)"
+            explainText="$(string.UpdateFeedUrlExplain)"
+            presentation="$(presentation.UpdateFeedUrl)"
+            key="SOFTWARE\Policies\BlueBlock\Ziptide">
+            <parentCategory ref="UpdatesAndDeployment" />
+            <supportedOn ref="SUPPORTED_Ziptide10" />
+            <elements>
+                <text id="UpdateFeedUrl" valueName="UpdateFeedUrl" maxLength="2048" />
             </elements>
         </policy>
     </policies>

@@ -138,13 +138,15 @@ jobs:
           Copy-Item -LiteralPath "Ziptide.RustCodecs\target\$rustTarget\release\ziptide_rust_codecs.pdb" -Destination (Join-Path $dstDir 'Ziptide.RustCodecs.pdb') -Force
           Write-Host "Built Ziptide.RustCodecs.dll for $platform ($rustTarget)"
 
-      - name: Build & Test Ziptide.App WinUI 3 (${{ matrix.arch }}, Release)
+      - name: Build & Test Ziptide.App WinUI 3 & ZiptideCtl (${{ matrix.arch }}, Release)
         shell: pwsh
         run: |
           $arch = '${{ matrix.arch }}'
           $platform = '${{ matrix.msbuild_platform }}'
           $rid = "win-$arch"
+          $msiVersion = $env:MSI_VERSION
           $winuiStage = "Output\Stage\WinUI\$arch"
+          $winuiStageAbs = Join-Path (Get-Location).Path $winuiStage
 
           Push-Location Ziptide.App
           try {
@@ -156,11 +158,22 @@ jobs:
             dotnet publish Ziptide.App.WinUI\Ziptide.App.WinUI.csproj `
               -c Release `
               "-p:Platform=$platform" `
+              "-p:Version=$msiVersion" `
               -r $rid `
               --self-contained true `
               -p:WindowsAppSDKSelfContained=true `
-              -o (Join-Path (Resolve-Path '..').Path $winuiStage)
+              -o $winuiStageAbs
             if ($LASTEXITCODE -ne 0) { throw "Ziptide.App.WinUI publish failed for $rid" }
+
+            # Publish companion ZiptideCtl.exe into the same App\ folder so it shares the .NET 11 runtime (~200 KB delta)
+            dotnet publish Ziptide.App.Ctl\Ziptide.App.Ctl.csproj `
+              -c Release `
+              "-p:Platform=$platform" `
+              "-p:Version=$msiVersion" `
+              -r $rid `
+              --self-contained true `
+              -o $winuiStageAbs
+            if ($LASTEXITCODE -ne 0) { throw "Ziptide.App.Ctl publish failed for $rid" }
           } finally {
             Pop-Location
           }
@@ -168,7 +181,7 @@ jobs:
           # Strip PDBs and non-en-US WinAppSDK locale directories to keep MSI compact
           Get-ChildItem -Path $winuiStage -Recurse -Filter '*.pdb' -ErrorAction SilentlyContinue | Remove-Item -Force
           Get-ChildItem -Path $winuiStage -Directory | Where-Object { $_.Name -match '^[a-z]{2,3}-[A-Za-z]{2,4}(-[A-Za-z]+)?$' -and $_.Name -ne 'en-US' } | Remove-Item -Recurse -Force
-          Write-Host "Published self-contained WinUI 3 Ziptide.App for $rid -> $winuiStage"
+          Write-Host "Published self-contained WinUI 3 Ziptide.App + ZiptideCtl v$msiVersion for $rid -> $winuiStage"
 
       - name: Build Ziptide Targets (${{ matrix.arch }}, Release)
         shell: pwsh
@@ -280,6 +293,13 @@ jobs:
           Copy-Item -LiteralPath $msixFiles[0].FullName -Destination (Join-Path $stageMsix $cleanMsixName) -Force
           Write-Host "Staged clean single-arch MSIX: $cleanMsixName"
 
+          # Also build unsigned Sparse MSIX for BYOC / Enterprise ADCS MSI + Win11 Top-Level Context Menu deployments
+          $sparseOut = "Output\Stage\SparseMSIX\Ziptide-$($env:MSI_VERSION)-$arch-sparse.msix"
+          & .\packaging\msix\Build-SparseMsix.ps1 -Arch $arch -Version $env:MSI_VERSION -OutFile $sparseOut
+          if ($LASTEXITCODE -ne 0) {
+            throw "Build-SparseMsix.ps1 failed for $arch (exit code $LASTEXITCODE)."
+          }
+
       - name: Run Zero-Network & Zero-Store Binary Hygiene Audit (${{ matrix.arch }})
         shell: pwsh
         run: |
@@ -306,16 +326,25 @@ jobs:
             $scanPaths += $modernFm
           }
 
-          foreach ($winuiBin in @('Ziptide.App.exe', 'Ziptide.App.dll', 'Ziptide.App.Core.dll', 'Ziptide.App.Interop.dll')) {
-            $p = Join-Path "Output\Stage\WinUI\$arch" $winuiBin
-            if (Test-Path $p) {
-              $scanPaths += $p
-            }
-          }
-
+          Write-Host "Running Tier 1 strict zero-network & zero-Store audit on native/Rust archive engine & sandbox binaries..."
           & .\scripts\Test-BinaryHygiene.ps1 -Paths $scanPaths
           if ($LASTEXITCODE -ne 0) {
-            throw "Binary hygiene audit failed for $arch (exit code $LASTEXITCODE)."
+            throw "Tier 1 binary hygiene audit failed for $arch (exit code $LASTEXITCODE)."
+          }
+
+          $uiScanPaths = @()
+          foreach ($winuiBin in @('Ziptide.App.exe', 'Ziptide.App.dll', 'Ziptide.App.Core.dll', 'Ziptide.App.Interop.dll', 'ZiptideCtl.exe', 'ZiptideCtl.dll')) {
+            $p = Join-Path "Output\Stage\WinUI\$arch" $winuiBin
+            if (Test-Path $p) {
+              $uiScanPaths += $p
+            }
+          }
+          if ($uiScanPaths.Count -gt 0) {
+            Write-Host "Running Tier 2 zero-Store & zero-telemetry audit on Ziptide.App / ZiptideCtl..."
+            & .\scripts\Test-BinaryHygiene.ps1 -Paths $uiScanPaths -AllowUpdateClient
+            if ($LASTEXITCODE -ne 0) {
+              throw "Tier 2 binary hygiene audit failed for $arch (exit code $LASTEXITCODE)."
+            }
           }
 
       - name: Build Ziptide WiX v5 MSI Installer (${{ matrix.arch }})
@@ -430,6 +459,10 @@ jobs:
           }
           Write-Host "Created multi-arch MSIX bundle: $bundlePath"
 
+          # Stage x64 + ARM64 Sparse MSIX packages alongside the bundle
+          Copy-Item -Path 'arch-x64\Stage\SparseMSIX\*-sparse.msix' -Destination 'Output\MSIX\' -Force
+          Copy-Item -Path 'arch-arm64\Stage\SparseMSIX\*-sparse.msix' -Destination 'Output\MSIX\' -Force
+
           # 3. Assemble Portable Binaries & Debug Symbols trees
           Copy-Item -Path 'arch-x64\Stage\Binaries\x64' -Destination 'Output\Root\Binaries\x64' -Recurse -Force
           Copy-Item -Path 'arch-arm64\Stage\Binaries\arm64' -Destination 'Output\Root\Binaries\arm64' -Recurse -Force
@@ -455,11 +488,15 @@ jobs:
           & $ziptideCli a -r "Output\${outputPrefix}_DebugSymbols.zip" '.\Output\Root\Symbols\*.*'
           if ($LASTEXITCODE -ne 0) { throw "Failed to pack debug symbols zip ($LASTEXITCODE)." }
 
-          # 4. Build Enterprise GPO Policy Definitions Archive
+          # 4. Build Enterprise GPO Policy Definitions Archive (validate ADMX/ADML XML first)
+          [void]([xml](Get-Content -LiteralPath 'Documents\PolicyDefinitions\Ziptide.admx' -Raw))
+          [void]([xml](Get-Content -LiteralPath 'Documents\PolicyDefinitions\en-US\Ziptide.adml' -Raw))
+
           $gpoStage = 'Output\GPO_Stage'
-          New-Item -ItemType Directory -Path (Join-Path $gpoStage 'PolicyDefinitions'), (Join-Path $gpoStage 'packaging\windows'), (Join-Path $gpoStage 'scripts') -Force | Out-Null
+          New-Item -ItemType Directory -Path (Join-Path $gpoStage 'PolicyDefinitions'), (Join-Path $gpoStage 'packaging\windows'), (Join-Path $gpoStage 'packaging\msix'), (Join-Path $gpoStage 'scripts') -Force | Out-Null
           Copy-Item -Path 'Documents\PolicyDefinitions\*' -Destination (Join-Path $gpoStage 'PolicyDefinitions') -Recurse -Force
           Copy-Item -Path 'packaging\windows\*' -Destination (Join-Path $gpoStage 'packaging\windows') -Recurse -Force
+          Copy-Item -Path 'packaging\msix\*' -Destination (Join-Path $gpoStage 'packaging\msix') -Recurse -Force
           Copy-Item -LiteralPath 'scripts\Sign-ZiptideMsix.ps1' -Destination (Join-Path $gpoStage 'scripts\Sign-ZiptideMsix.ps1') -Force
 
           $gpoZip = "Output\Ziptide_${msiVersion}_GPO_PolicyDefinitions.zip"
@@ -495,6 +532,7 @@ jobs:
           $releaseFiles = @()
           $releaseFiles += Get-ChildItem -Path 'Output\MSI' -Filter '*.msi'
           $releaseFiles += Get-ChildItem -Path 'Output\MSIX' -Filter '*.msixbundle'
+          $releaseFiles += Get-ChildItem -Path 'Output\MSIX' -Filter '*.msix'
           $releaseFiles += Get-ChildItem -Path 'Output' -Filter 'Ziptide*_Binaries.zip'
           $releaseFiles += Get-ChildItem -Path 'Output' -Filter 'Ziptide*_GPO_PolicyDefinitions.zip'
           $releaseFiles += Get-ChildItem -Path 'Output' -Filter 'Ziptide*_DebugSymbols.zip'
@@ -512,11 +550,13 @@ jobs:
           name: Ziptide_MSI_Installers
           path: Output/MSI/*.msi
 
-      - name: Upload Clean MSIX Bundle
+      - name: Upload Clean MSIX Bundle & Sparse Packages
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Ziptide_MSIX_ApplicationPackages
-          path: Output/MSIX/*.msixbundle
+          path: |
+            Output/MSIX/*.msixbundle
+            Output/MSIX/*.msix
 
       - name: Upload Portable Binaries
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -630,6 +670,7 @@ jobs:
           subject-path: |
             release-assets/*.msi
             release-assets/*.msixbundle
+            release-assets/*.msix
             release-assets/*.zip
 
       - name: Publish GitHub Release
@@ -659,10 +700,11 @@ jobs:
           - **Zero Telemetry & Zero Store:** All Microsoft Store and Sponsor network paths removed; verified via static PE import and string audits on every build.
 
           ### Included Release Artifacts
-          - **MSI Installers (\`x64\` & \`arm64\`):** Per-machine Windows Installer packages with archive file associations, cascading Explorer \`IExplorerCommand\` context menu, \`PATH\` registration, and clean uninstall — ready for offline installation, Intune Win32, or Active Directory GPO Software Installation (zero signing certificate required).
-          - **MSIX Bundle:** Clean unsigned \`.msixbundle\` for Windows 11 top-level Fluent context menu deployment. Repack and sign with your internal AD CS code-signing certificate using \`scripts/Sign-ZiptideMsix.ps1\`.
+          - **MSI Installers (\`x64\` & \`arm64\`):** Per-machine Windows Installer packages with modern WinUI 3 \`Ziptide.App.exe\`, companion \`ZiptideCtl.exe\` admin CLI, archive file associations, cascading Explorer \`IExplorerCommand\` context menu, \`PATH\` registration, and clean uninstall — ready for offline installation, Intune Win32, or Active Directory GPO Software Installation (zero signing certificate required).
+          - **Sparse MSIX (\`x64\` & \`arm64\`):** Lightweight \`*-sparse.msix\` packages for pairing with MSI installs to unlock the Windows 11 top-level Fluent context menu (or enable with 1 click in \`Ziptide.App\` Settings / \`ZiptideCtl shell-menu install --mode sparse --self-sign\` with zero Windows SDK required).
+          - **Full MSIX Bundle:** Clean unsigned \`.msixbundle\` for full-packaged Windows 11 Intune/DISM deployment. Repack and sign with your internal AD CS code-signing certificate using \`scripts/Sign-ZiptideMsix.ps1\`.
           - **Portable Binaries (\`_Binaries.zip\`):** Self-contained \`x64\` and \`arm64\` binaries.
-          - **Enterprise GPO & Hardening Kit (\`_GPO_PolicyDefinitions.zip\`):** ADMX/ADML policy templates (\`HKLM\Software\Policies\BlueBlock\Ziptide\`), High-Security Workstation baseline presets, and \`Sign-ZiptideMsix.ps1\`.
+          - **Enterprise GPO & Hardening Kit (\`_GPO_PolicyDefinitions.zip\`):** ADMX/ADML policy templates (\`HKLM\Software\Policies\BlueBlock\Ziptide\`), High-Security Workstation baseline presets, \`Build-SparseMsix.ps1\`, and \`Sign-ZiptideMsix.ps1\`.
           - **Debug Symbols (\`_DebugSymbols.zip\`):** Matching PDB symbols for \`x64\` and \`arm64\` builds.
 
           ### Supply-Chain Verification
@@ -682,6 +724,7 @@ jobs:
           ASSETS=(
             release-assets/*.msi
             release-assets/*.msixbundle
+            release-assets/*.msix
             release-assets/*.zip
             release-assets/SHA256SUMS.txt
           )

@@ -1,17 +1,17 @@
-﻿# ![Ziptide](Assets/Ziptide.png) Ziptide
+# ![Ziptide](Assets/Ziptide.png) Ziptide
 
 **Ziptide** is an independently maintained, zero-telemetry, build-from-source file archiver for Windows and Active Directory environments — forked from [NanaZip](https://github.com/M2Team/NanaZip) (M2-Team) and [7-Zip](https://7-zip.org/) (Igor Pavlov).
 
 ## Key Differences from Upstream NanaZip
 
-- **Zero Telemetry & Zero Store Network Calls:** Removed Microsoft Store Licensing API (`StoreContext`) checks, Sponsor Edition UI/prompts (`SponsorPage`), and all Store checkout code paths. Ziptide makes **no outbound network requests** (verified automatically in CI; see [Documents/Privacy.md](Documents/Privacy.md)).
+- **Zero Telemetry & Zero Store Calls (Engine Strictly Offline):** Removed Microsoft Store Licensing API (`StoreContext`) checks, Sponsor Edition UI/prompts (`SponsorPage`), and all Store checkout code paths. All native archive engine, LPAC sandbox, Pure-Rust codec, shell-extension, and CLI (`ZiptideC.exe` / `ZiptideG.exe` / `Ziptide.exe`) binaries make **zero outbound network requests** (verified automatically via PE import audits in CI). The interactive WinUI 3 app (`Ziptide.App`) and companion admin CLI (`ZiptideCtl`) include an optional 24h cached update check + opt-in SHA-256 verified MSI updater, fully controllable via Group Policy (`DisableUpdateCheck=1`, `DisableSelfUpdate=1`, or internal `UpdateFeedUrl`); see [Documents/Privacy.md](Documents/Privacy.md).
 - **Independent Identity & Side-by-Side Safety:**
   - Distinct MSIX identity (`BlueBlock.Ziptide` / `BlueBlock.ZiptidePreview`) — never overwritten or auto-updated by Microsoft Store.
   - Distinct File Explorer Shell Extension COM CLSIDs — can coexist cleanly with NanaZip or 7-Zip.
   - Isolated per-user registry settings (`HKCU\Software\BlueBlock\Ziptide`) and dedicated Enterprise GPO policy namespace (`HKLM\Software\Policies\BlueBlock\Ziptide` with [Ziptide.admx](Documents/PolicyDefinitions/Ziptide.admx) and [Ziptide.adml](Documents/PolicyDefinitions/en-US/Ziptide.adml)).
 - **Original Artwork:** 100% original Ziptide icons (MIT-licensed; all upstream CC BY-ND 4.0 artwork removed).
 - **Build-From-Source Hygiene:** Removed the checked-in precompiled `NanaZip.Build.Tasks.dll` binary; all build tasks are compiled from source during CI before building native binaries.
-- **Native Enterprise MSI Installers (`x64` & `arm64`):** Built with WiX Toolset v5 (`ZiptideInstaller/`) for direct offline installs and Active Directory GPO Software Installation with zero certificate friction, plus unsigned MSIX bundles with turnkey internal AD CS repacking & code signing (`scripts/Sign-ZiptideMsix.ps1`).
+- **Native Enterprise MSI Installers (`x64` & `arm64`) + Zero-SDK Win11 Sparse MSIX:** Built with WiX Toolset v5 (`ZiptideInstaller/`) for direct offline installs and Active Directory GPO Software Installation with zero certificate friction. MSI users can unlock the **Windows 11 top-level Fluent context menu** with 1 click inside `Ziptide.App` Settings or via `ZiptideCtl shell-menu install --mode sparse --self-sign|--cert-thumbprint|--dev-mode` (packs and signs Sparse MSIX natively using OS-bundled `AppxPackaging.dll` + `SignerSignEx2` — **zero Windows SDK required**), alongside pre-built unsigned `*-sparse.msix` and full `.msixbundle` releases with turnkey AD CS signing (`scripts/Sign-ZiptideMsix.ps1`).
 - **LPAC / AppContainer Parser Sandbox & Structural Risk Gate:** Untrusted archive parsing runs in a zero-capability out-of-process Windows LPAC/AppContainer worker (`Ziptide.Sandbox.Worker.exe`) with Win32k lockdown, ACG, child-process restriction, and Job Object limits. An in-broker risk gate blocks path traversal, drive/UNC/NT paths, DOS device names, and Unicode BiDi spoofing by default, with GPO controls for symlink/ADS blocking, polyglot/double-extension checks, and zip-bomb caps.
 - **Memory-Safe Pure-Rust Codecs (`zip`, `tar`, `gzip`, `zstd`):** Everyday formats are parsed by a zero-C-dependency pure-Rust DLL (`Ziptide.RustCodecs.dll`) before 7-Zip touches untrusted bytes, with transparent LPAC 7-Zip fallback for encrypted or exotic archives (`RustParsersMode = Prefer` default; `StrictOnly` fail-closed via GPO).
 - **Security Mitigations Retained:** Keeps all hardened binary mitigations — Control Flow Guard (CFG), CET Shadow Stack, strict handle checks, Arbitrary Code Guard (disabled dynamic code generation), Mark-of-the-Web (MOTW) propagation, child-process blocking for CLI/SFX, and GPO handler/codec allow/block lists.
@@ -23,16 +23,35 @@ See [Documents/EnterpriseDeployment.md](Documents/EnterpriseDeployment.md) for c
 
 ### 1. Windows Installer `.msi` (Interactive, Silent, or AD GPO — Zero Cert Needed)
 - Double-click `Ziptide-<ver>-x64.msi` or `Ziptide-<ver>-arm64.msi`, or assign via **Active Directory GPO** (*Computer Configuration -> Policies -> Software Settings -> Software installation*).
-- Installs `Ziptide.exe` (File Manager), `ZiptideC.exe` (CLI), and `ZiptideG.exe` (GUI) to `C:\Program Files\Ziptide\` and registers `C:\Program Files\Ziptide` on the system `PATH`.
+- Installs `Ziptide.App.exe` (WinUI 3 desktop app), `ZiptideCtl.exe` (companion admin/update/shell-menu CLI), `Ziptide.exe` (Classic File Manager), `ZiptideC.exe` (7-Zip CLI), and `ZiptideG.exe` (progress GUI) under `C:\Program Files\Ziptide\` and registers both `C:\Program Files\Ziptide` and `C:\Program Files\Ziptide\App` on the system `PATH`.
 - Registers archive file associations and a cascading File Explorer `IExplorerCommand` context menu by default. Both can be opted out during silent enterprise deployments:
   ```powershell
   msiexec /i Ziptide-<ver>-x64.msi /qn REGISTER_FILE_ASSOCIATIONS=0 REGISTER_CONTEXT_MENU=0
   ```
-
-### 2. Enterprise MSIX Bundle (Windows 11 Modern Top-Level Context Menu)
-- Repack and sign the `.msixbundle` artifact with your internal AD CS code-signing certificate (already trusted by domain-joined PCs) using `scripts/Sign-ZiptideMsix.ps1`. The script automatically extracts the bundle and inner `.msix` packages, patches `<Identity Publisher="..." />` to match your certificate's Subject DN, repacks, signs with SHA-256, and verifies the result:
+- **Windows 11 Top-Level Context Menu on MSI Installs (Zero Windows SDK Required):**
+  Enable directly from **Settings → Windows 11 Context Menu** in `Ziptide.App`, or via `ZiptideCtl`:
   ```powershell
-  ./scripts/Sign-ZiptideMsix.ps1 -MsixBundlePath .\Ziptide.msixbundle -Thumbprint <YOUR_ADCS_CERT_THUMBPRINT> -Verify
+  # Personal workstation: create/reuse local self-signed cert, trust once, pack & sign natively
+  ZiptideCtl shell-menu install --mode sparse --self-sign
+
+  # Enterprise PKI / AD CS Code Signing cert (SHA-256 or SHA-1 thumbprint)
+  ZiptideCtl shell-menu install --mode sparse --cert-thumbprint <SHA256_OR_SHA1_THUMBPRINT>
+
+  # Developer workstation (Windows Developer Mode enabled; zero cert required)
+  ZiptideCtl shell-menu install --mode sparse --dev-mode
+
+  # Check status, check/install verified MSI updates, or inspect active GPOs/readiness
+  ZiptideCtl shell-menu status --json
+  ZiptideCtl update --install
+  ZiptideCtl policy --json
+  ZiptideCtl doctor --json
+  ```
+
+### 2. Enterprise Full MSIX Bundle & Sparse MSIX (Intune / AD CS)
+- Repack and sign either the Full `.msixbundle` or a single `Ziptide-<ver>-<arch>-sparse.msix` artifact with your internal AD CS code-signing certificate (SHA-256 or SHA-1 thumbprint, PFX, or `-SelfSign`) using `scripts/Sign-ZiptideMsix.ps1`:
+  ```powershell
+  ./scripts/Sign-ZiptideMsix.ps1 -MsixBundlePath .\Ziptide.msixbundle -Thumbprint <SHA256_OR_SHA1_THUMBPRINT> -Verify
+  ./scripts/Sign-ZiptideMsix.ps1 -PackagePath .\Ziptide-1.0.0-x64-sparse.msix -Thumbprint <SHA256_OR_SHA1_THUMBPRINT> -Verify
   ```
 - Provision offline for all users with:
   ```powershell

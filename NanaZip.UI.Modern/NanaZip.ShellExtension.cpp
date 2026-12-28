@@ -1085,6 +1085,11 @@ namespace NanaZip::ShellExtension
     static constexpr GUID kMsiClassFactoryClsid =
         { 0xE7B3C914, 0x8D2A, 0x4F65, { 0xB1, 0xC8, 0x3E, 0x5A, 0x90, 0xD4, 0xF2, 0x17 } };
 
+    // Dedicated COM CLSID for Windows 11 Sparse MSIX package identity registration
+    // (BlueBlock.Ziptide.Shell), accepted identically across Stable and Preview builds.
+    static constexpr GUID kSparseClassFactoryClsid =
+        { 0x8B6D2E41, 0x5C9A, 0x4F18, { 0x93, 0xE7, 0x2A, 0x1D, 0x6F, 0x8C, 0x4E, 0x39 } };
+
     struct DECLSPEC_UUID("4C8E1A53-2F9B-4D74-96E1-5A82C1D73B22")
         ClassFactory : public winrt::implements<
         ClassFactory, IClassFactory>
@@ -1153,7 +1158,8 @@ EXTERN_C HRESULT STDAPICALLTYPE DllGetClassObject(
     }
 
     if (rclsid != __uuidof(NanaZip::ShellExtension::ClassFactory) &&
-        rclsid != NanaZip::ShellExtension::kMsiClassFactoryClsid)
+        rclsid != NanaZip::ShellExtension::kMsiClassFactoryClsid &&
+        rclsid != NanaZip::ShellExtension::kSparseClassFactoryClsid)
     {
         return E_INVALIDARG;
     }

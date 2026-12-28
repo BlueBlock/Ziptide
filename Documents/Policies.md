@@ -181,3 +181,40 @@ Controls Mark-of-the-Web (MOTW) `Zone.Identifier` NTFS Alternate Data Stream pro
   - `0`: No — do not propagate `Zone.Identifier`
   - `1`: Yes (all files) — propagate `Zone.Identifier` to all extracted files (recommended for enterprise baselines)
   - `2`: Only for unsafe extensions (does not cover all nested archive scenarios)
+
+### Disable update checks (`DisableUpdateCheck`)
+
+Disables the passive 24-hour update check in `Ziptide.App`, hides the in-app **Check for Updates** UI controls, and blocks `ZiptideCtl update` (exiting with code `2`). Recommended for air-gapped networks or Intune/SCCM/GPO-managed fleets.
+
+- **Registry Value Name:** `DisableUpdateCheck`
+- **Type:** `REG_DWORD`
+- **Values:** `0` = Allowed (Default); `1` = Disabled (zero outbound update requests)
+
+### Disable in-app and CLI MSI downloads (`DisableSelfUpdate`)
+
+Disables the opt-in **Install Update** button in `Ziptide.App` and blocks `ZiptideCtl update --install` while still allowing passive update notifications (unless `DisableUpdateCheck = 1` is also set).
+
+- **Registry Value Name:** `DisableSelfUpdate`
+- **Type:** `REG_DWORD`
+- **Values:** `0` = Allowed (Default); `1` = Disabled (notify-only)
+
+### Custom enterprise update feed URL (`UpdateFeedUrl`)
+
+Overrides the default GitHub Releases API check with an internal corporate JSON manifest URL (for example, `https://updates.example.internal/ziptide/latest.json`). Native Windows `WinHTTP` automatically honors corporate proxies and internal AD CS Trusted Root CAs and blocks HTTPS→HTTP redirect downgrades.
+
+- **Registry Value Name:** `UpdateFeedUrl`
+- **Type:** `REG_SZ`
+- **JSON manifest format:**
+  ```json
+  {
+    "version": "1.1.0",
+    "release_url": "https://updates.example.internal/ziptide/v1.1.0",
+    "msi_url_x64": "https://updates.example.internal/ziptide/Ziptide-1.1.0-x64.msi",
+    "msi_sha256_x64": "<64-char-lowercase-sha256-hex>",
+    "msi_url_arm64": "https://updates.example.internal/ziptide/Ziptide-1.1.0-arm64.msi",
+    "msi_sha256_arm64": "<64-char-lowercase-sha256-hex>",
+    "winget_id": "BlueBlock.Ziptide",
+    "notes_summary": "Approved internal release — deploy via Software Center or Intune."
+  }
+  ```
+  *(Single-architecture feeds may alternatively provide generic `msi_url` + `msi_sha256` or `sha256sums_url`. Omit `msi_url*` or set `DisableSelfUpdate = 1` for notify-only rollouts.)*

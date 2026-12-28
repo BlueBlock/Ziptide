@@ -17,6 +17,7 @@
             <string id="ZiptidePolicies">Ziptide</string>
             <string id="SandboxAndExtractionSafety">Sandbox and Extraction Safety</string>
             <string id="HandlerCodecRestrictions">Handler and Codec Restrictions</string>
+            <string id="UpdatesAndDeployment">Updates and Deployment</string>
 
             <string id="AllowDynamicCodeGeneration">Allow dynamic code generation for all Ziptide components</string>
             <string id="AllowDynamicCodeGenerationExplain">Ziptide disables dynamic code generation for its components by default in Release builds to reduce the risk of running potentially malicious code at runtime.
@@ -94,6 +95,17 @@ StrictOnly (2): Strictly require pure-Rust parsing for zip, tar, gzip, and zstd 
 
             <string id="BlockAlternateDataStreamsOnExtract">Block NTFS Alternate Data Streams (ADS) on extract</string>
             <string id="BlockAlternateDataStreamsOnExtractExplain">When enabled, Ziptide's broker rejects extraction of embedded NTFS Alternate Data Streams from archives. Ziptide's own Mark-of-the-Web (Zone.Identifier) propagation continues to function normally.</string>
+
+            <string id="DisableUpdateCheck">Disable Ziptide update checks</string>
+            <string id="DisableUpdateCheckExplain">Disables the passive 24-hour update check in Ziptide.App, hides the Check for Updates controls, and blocks ZiptideCtl update.
+
+Recommended for air-gapped networks or Intune/SCCM/GPO-managed fleets where software updates are centrally deployed. Core archive engine, LPAC sandbox worker, Rust codecs, and CLI (ZiptideC.exe) never make network requests regardless of this setting.</string>
+
+            <string id="DisableSelfUpdate">Disable in-app and CLI MSI installer downloads (notify only)</string>
+            <string id="DisableSelfUpdateExplain">Disables the opt-in Install Update button in Ziptide.App and blocks ZiptideCtl update --install MSI downloads while still allowing passive update notifications (unless DisableUpdateCheck is also enabled).</string>
+
+            <string id="UpdateFeedUrl">Custom enterprise update feed URL</string>
+            <string id="UpdateFeedUrlExplain">Overrides the default GitHub Releases update check with an internal corporate JSON manifest URL (for example, https://updates.example.internal/ziptide/latest.json). Uses native Windows WinHTTP so corporate proxies and internal AD CS Trusted Root CAs are honored automatically.</string>
         </stringTable>
 
         <presentationTable>
@@ -133,6 +145,11 @@ StrictOnly (2): Strictly require pure-Rust parsing for zip, tar, gzip, and zstd 
             </presentation>
             <presentation id="MaxExpansionRatio">
                 <decimalTextBox refId="MaxExpansionRatio" defaultValue="100" spinStep="25">Maximum expansion ratio (0 = unlimited):</decimalTextBox>
+            </presentation>
+            <presentation id="UpdateFeedUrl">
+                <textBox refId="UpdateFeedUrl">
+                    <label>Internal HTTPS JSON manifest URL:</label>
+                </textBox>
             </presentation>
         </presentationTable>
     </resources>

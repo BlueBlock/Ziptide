@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0-windows10.0.26100.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <RootNamespace>Ziptide.App.Ctl</RootNamespace>
+    <AssemblyName>ZiptideCtl</AssemblyName>
+    <Platforms>x64;ARM64</Platforms>
+    <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
+    <ApplicationIcon>..\..\Assets\Ziptide.ico</ApplicationIcon>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Ziptide.App.Core\Ziptide.App.Core.csproj" />
+    <ProjectReference Include="..\Ziptide.App.Interop\Ziptide.App.Interop.csproj" />
+  </ItemGroup>
+</Project>

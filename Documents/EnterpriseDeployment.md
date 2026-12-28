@@ -2,7 +2,7 @@
 
 This guide covers deploying, hardening, and governing **Ziptide** across Windows 10 (version 2004 / Build 19041+), Windows 11, and Windows Server 2022/2025 fleets using Active Directory GPO, Microsoft Intune, AD CS MSIX signing, and Group Policy ADMX/ADML templates.
 
-Ziptide makes **zero outbound network requests** (no Store APIs, no telemetry, no update checks) and is designed for both connected corporate fleets and air-gapped networks.
+Ziptide's archive engine, LPAC sandbox worker, Pure-Rust codecs, shell extension, and CLI (`ZiptideC.exe`) make **zero outbound network requests**. The interactive WinUI 3 app (`Ziptide.App`) and companion admin CLI (`ZiptideCtl.exe`) provide an optional 24-hour cached update check + opt-in SHA-256 verified MSI updater that can be pointed at an internal corporate JSON manifest (`UpdateFeedUrl`) or disabled completely via Group Policy (`DisableUpdateCheck=1`, `DisableSelfUpdate=1`) for air-gapped fleets.
 
 ---
 
@@ -13,7 +13,7 @@ Ziptide makes **zero outbound network requests** (no Store APIs, no telemetry, n
 | **Offline / zero-cert deployment** | Yes (direct GPO / Intune / SCCM) | Requires internal AD CS code-signing cert trusted by endpoints |
 | **File Manager UI** | Classic Win32 (`Ziptide.exe`) | Modern XAML (`NanaZip.Modern.FileManager.exe`) |
 | **CLI & Progress GUI** | `ZiptideC.exe`, `ZiptideG.exe` on machine `PATH` | App Execution Aliases (`Ziptide.exe`, `ZiptideC.exe`, `ZiptideG.exe`, `7z.exe`, `7zG.exe`, `7zFM.exe`) |
-| **Explorer Context Menu** | Classic `IExplorerCommand` menu (Windows 10/Server + Windows 11 *Show more options*; opt-out via `REGISTER_CONTEXT_MENU=0`) | Windows 11 top-level Fluent context menu + classic menu |
+| **Explorer Context Menu** | Classic `IExplorerCommand` menu (Windows 10/Server + Win11 *Show more options*; opt-out via `REGISTER_CONTEXT_MENU=0`) **plus** optional Zero-SDK Sparse MSIX (`BlueBlock.Ziptide.Shell`) for Windows 11 top-level Fluent menu | Windows 11 top-level Fluent context menu + classic menu |
 | **File Associations** | Non-destructive `OpenWithProgids` + Windows Default Apps registration (opt-out via `REGISTER_FILE_ASSOCIATIONS=0`) | Manifest `windows.fileTypeAssociation` |
 | **Side-by-Side Coexistence** | Isolated `HKCU\Software\BlueBlock\Ziptide`, `HKLM\Software\Policies\BlueBlock\Ziptide`, COM CLSID `{E7B3C914-8D2A-4F65-B1C8-3E5A90D4F217}` | Isolated `BlueBlock.Ziptide` package identity & CLSID |
 
@@ -55,6 +55,33 @@ msiexec.exe /x "Ziptide-1.0.350-x64.msi" /qn /norestart /l*v "%TEMP%\Ziptide-Uni
 4. Navigate to **Computer Configuration -> Policies -> Software Settings -> Software installation**.
 5. Right-click -> **New -> Package**, select the MSI via its UNC path, and choose **Assigned** (or **Advanced** if attaching an `.mst` transform).
 6. For future upgrades, add the new MSI to the same GPO; Windows Installer automatically upgrades older versions matching `UpgradeCode` `{6B2D9E41-5A8C-4F13-9E72-1C4A8D30B5F4}`.
+
+### Windows 11 Top-Level Context Menu on MSI Installs (Sparse MSIX — Zero Windows SDK)
+
+MSI installs include `ZiptideCtl.exe` and built-in Windows `AppxPackaging.dll` + `SignerSignEx2` (`AppxSip.dll`) integration so Windows 11 endpoints can enable the top-level `Ziptide ▸` context menu without installing the Windows SDK or Full MSIX:
+
+```powershell
+# Enterprise PKI / AD CS Code Signing cert (SHA-256 or SHA-1 thumbprint; auto-templates Publisher)
+ZiptideCtl shell-menu install --mode sparse --cert-thumbprint <SHA256_OR_SHA1_THUMBPRINT>
+
+# Personal workstation: create/reuse local self-signed cert & trust public .cer once
+ZiptideCtl shell-menu install --mode sparse --self-sign
+
+# Developer workstation (Windows Developer Mode enabled)
+ZiptideCtl shell-menu install --mode sparse --dev-mode
+
+# Centrally pre-build or re-sign a Sparse MSIX for fleet rollout:
+.\packaging\msix\Build-SparseMsix.ps1 -Arch x64 -CertThumbprint <SHA256_OR_SHA1_THUMBPRINT>
+Add-AppxPackage -Path .\Ziptide-1.0.0-x64-sparse.msix -ExternalLocation "C:\Program Files\Ziptide"
+```
+
+### Verifying Active Policies & Updates on an Endpoint
+
+```powershell
+ZiptideCtl policy --json
+ZiptideCtl doctor --json
+ZiptideCtl update --dry-run --json
+```
 
 ---
 

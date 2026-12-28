@@ -9,4 +9,9 @@
   <ItemGroup>
     <ProjectReference Include="..\Ziptide.App.Core\Ziptide.App.Core.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\Assets\PackageAssets\StoreLogo.scale-100.png" LogicalName="Ziptide.Assets.StoreLogo.png" />
+    <EmbeddedResource Include="..\..\Assets\PackageAssets\Square44x44Logo.scale-100.png" LogicalName="Ziptide.Assets.Square44x44Logo.png" />
+    <EmbeddedResource Include="..\..\Assets\PackageAssets\Square150x150Logo.scale-100.png" LogicalName="Ziptide.Assets.Square150x150Logo.png" />
+  </ItemGroup>
 </Project>

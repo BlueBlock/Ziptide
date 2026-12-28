@@ -90,6 +90,17 @@
           System="yes" />
       </Component>
 
+      <Component Id="SystemAppPathEntry" Guid="9C2E7B14-6A3F-4D82-B5E1-4F8A2C9D3E71">
+        <Environment
+          Id="ZiptideAppPath"
+          Name="PATH"
+          Value="[APPFOLDER]"
+          Permanent="no"
+          Part="last"
+          Action="set"
+          System="yes" />
+      </Component>
+
       <Component Id="ZiptideFileAssociations" Guid="8A3D5E19-4C7B-42F0-9D6E-2B8F1A4C7E35" Condition="REGISTER_FILE_ASSOCIATIONS = 1">
         <RegistryKey Root="HKLM" Key="Software\BlueBlock\Ziptide\Capabilities">
           <RegistryValue Name="ApplicationName" Value="Ziptide" Type="string" KeyPath="yes" />

@@ -5,6 +5,7 @@
   </Configurations>
   <Project Path="Ziptide.App.Core\Ziptide.App.Core.csproj" />
   <Project Path="Ziptide.App.Interop\Ziptide.App.Interop.csproj" />
+  <Project Path="Ziptide.App.Ctl\Ziptide.App.Ctl.csproj" />
   <Project Path="Ziptide.App.WinUI\Ziptide.App.WinUI.csproj">
     <Platform Solution="*|ARM64" Project="ARM64" />
     <Platform Solution="*|x64" Project="x64" />

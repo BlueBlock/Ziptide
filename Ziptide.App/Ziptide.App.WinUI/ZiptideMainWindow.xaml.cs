@@ -13,6 +13,8 @@ using Ziptide.App.Core.Engine;
 using Ziptide.App.Core.Formatting;
 using Ziptide.App.Core.Models;
 using Ziptide.App.Core.Security;
+using Ziptide.App.Core.ShellMenu;
+using Ziptide.App.Core.Updates;
 using Ziptide.App.Core.Vfs;
 using Ziptide.App.Interop;
 using Ziptide.App.WinUI.Dialogs;
@@ -31,6 +33,8 @@ public sealed partial class ZiptideMainWindow : Window, IDisposable
     private readonly UiPreferencesStore.UiState _uiState;
 
     private SandboxCapabilities _capabilities = SandboxCapabilities.Unavailable("Probing…");
+    private UpdatePolicySettings _updatePolicy = EnterprisePolicyReader.ReadUpdatePolicy(includeUserPreference: false);
+    private UpdateCheckResult? _lastUpdateResult;
     private ArchiveSnapshot? _currentArchive;
     private ArchiveVirtualFileSystem? _currentVfs;
     private SecurityPosture? _currentPosture;
@@ -132,6 +136,14 @@ public sealed partial class ZiptideMainWindow : Window, IDisposable
     {
         RootGrid.Loaded -= RootGrid_Loaded;
 
+        BottomRightStatusText.Text = $"Ziptide v{WinHttpUpdateClient.CurrentAppVersion} (.NET 11 • WinUI 3)";
+        _updatePolicy = EnterprisePolicyReader.ReadUpdatePolicy(includeUserPreference: false);
+        CheckUpdatesFooterButton.Visibility = _updatePolicy.DisableUpdateCheck ? Visibility.Collapsed : Visibility.Visible;
+        if (_updatePolicy.DisableUpdateCheck)
+        {
+            BottomLeftStatusText.Text = "Ready • Offline policy active";
+        }
+
         _capabilities = await _engine.ProbeCapabilitiesAsync();
         UpdateCapabilitiesUi();
 
@@ -141,9 +153,41 @@ public sealed partial class ZiptideMainWindow : Window, IDisposable
             return;
         }
 
+        if (!_updatePolicy.DisableUpdateCheck && _uiState.CheckForUpdatesAutomatically)
+        {
+            _ = RunPassiveUpdateCheckAsync();
+        }
+
         if (!string.IsNullOrWhiteSpace(_launchOptions.InitialArchivePath) && File.Exists(_launchOptions.InitialArchivePath))
         {
             await OpenArchiveCoreAsync(_launchOptions.InitialArchivePath);
+        }
+    }
+
+    private async Task RunPassiveUpdateCheckAsync()
+    {
+        try
+        {
+            UpdateCheckResult res = await WinHttpUpdateClient.CheckForUpdatesAsync(_updatePolicy, forceRefresh: false);
+            ApplyUpdateBadge(res);
+        }
+        catch
+        {
+            // Passive update checks are strictly non-fatal
+        }
+    }
+
+    private void ApplyUpdateBadge(UpdateCheckResult result)
+    {
+        _lastUpdateResult = result;
+        if (!_updatePolicy.DisableUpdateCheck && result.UpdateAvailable && !string.IsNullOrWhiteSpace(result.LatestVersion))
+        {
+            UpdatePillText.Text = $"Update: v{result.LatestVersion}";
+            UpdatePillButton.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            UpdatePillButton.Visibility = Visibility.Collapsed;
         }
     }
 
@@ -708,21 +752,63 @@ public sealed partial class ZiptideMainWindow : Window, IDisposable
         ApplyThemePreference(next);
     }
 
+    private async void UpdatePillButton_Click(object sender, RoutedEventArgs e)
+    {
+        await ShowUpdateDialogAsync();
+    }
+
+    private async Task ShowUpdateDialogAsync()
+    {
+        _updatePolicy = EnterprisePolicyReader.ReadUpdatePolicy(includeUserPreference: false);
+        ContentDialog dlg = ZiptideDialogs.BuildUpdateDialog(
+            RootGrid.XamlRoot,
+            RootGrid.RequestedTheme,
+            _updatePolicy,
+            _lastUpdateResult,
+            ApplyUpdateBadge,
+            CopyTextToClipboard,
+            Close);
+        await dlg.ShowAsync();
+    }
+
     private async void SettingsButton_Click(object sender, RoutedEventArgs e)
     {
+        _updatePolicy = EnterprisePolicyReader.ReadUpdatePolicy(includeUserPreference: false);
+        ShellMenuStatus shellStatus = await ShellMenuManager.GetStatusAsync();
+        bool openUpdatesAfter = false;
+
         ContentDialog dlg = ZiptideDialogs.BuildSettingsAndPoliciesDialog(
             RootGrid.XamlRoot,
             RootGrid.RequestedTheme,
             _uiState.ThemePreference,
+            _uiState.CheckForUpdatesAutomatically,
             _capabilities,
+            _updatePolicy,
+            shellStatus,
             _engine.ConsoleExecutablePath,
+            ZiptideEngineLocator.Locate()?.EngineDirectory,
             selectedTheme =>
             {
                 _uiState.ThemePreference = selectedTheme;
                 _prefsStore.Save(_uiState);
                 ApplyThemePreference(selectedTheme);
-            });
+            },
+            autoCheck =>
+            {
+                _uiState.CheckForUpdatesAutomatically = autoCheck;
+                _prefsStore.Save(_uiState);
+                if (!autoCheck)
+                {
+                    UpdatePillButton.Visibility = Visibility.Collapsed;
+                }
+            },
+            () => openUpdatesAfter = true);
         await dlg.ShowAsync();
+
+        if (openUpdatesAfter)
+        {
+            await ShowUpdateDialogAsync();
+        }
     }
 
     private void CancelOperationButton_Click(object sender, RoutedEventArgs e)
@@ -749,7 +835,9 @@ public sealed partial class ZiptideMainWindow : Window, IDisposable
         HashButton.IsEnabled = false;
         SearchBox.IsEnabled = false;
         TitleBarArchiveText.Text = string.Empty;
-        BottomLeftStatusText.Text = "Ready • Zero network calls";
+        BottomLeftStatusText.Text = _updatePolicy.DisableUpdateCheck
+            ? "Ready • Offline policy active"
+            : "Ready • Archive engine strictly offline";
         UpdateCapabilitiesUi();
     }
 
@@ -1065,17 +1153,58 @@ public sealed partial class ZiptideMainWindow : Window, IDisposable
             "light" => "Light",
             _ => "System",
         };
+        ShellMenuStatus captureShellStatus = await ShellMenuManager.GetStatusAsync();
         ContentDialog settingsDlg = ZiptideDialogs.BuildSettingsAndPoliciesDialog(
             RootGrid.XamlRoot,
             RootGrid.RequestedTheme,
             normalizedTheme,
+            true,
             _capabilities,
+            _updatePolicy,
+            captureShellStatus,
             _engine.ConsoleExecutablePath,
-            _ => { });
+            ZiptideEngineLocator.Locate()?.EngineDirectory,
+            _ => { },
+            _ => { },
+            null);
         _ = settingsDlg.ShowAsync();
         await Task.Delay(500);
         await WindowInterop.CaptureWindowPngAsync(this, RootGrid, Path.Combine(outDir, $"{prefix}-05-settings-policies.png"));
         settingsDlg.Hide();
+        await Task.Delay(250);
+
+        // 7. Capture Updates Dialog (offline deterministic sample state, zero network)
+        UpdateCheckResult sampleUpdate = new()
+        {
+            Status = UpdateStatusKind.UpdateAvailable,
+            CurrentVersion = WinHttpUpdateClient.CurrentAppVersion,
+            LatestVersion = "1.1.0",
+            UpdateAvailable = true,
+            ReleaseUrl = UpdateFeedParser.DefaultReleasesPageUrl,
+            MsiDownloadUrl = "https://github.com/BlueBlock/Ziptide/releases/download/v1.1.0/Ziptide-1.1.0-x64.msi",
+            MsiAssetName = "Ziptide-1.1.0-x64.msi",
+            Sha256SumsUrl = "https://github.com/BlueBlock/Ziptide/releases/download/v1.1.0/SHA256SUMS.txt",
+            SelfUpdateSupported = true,
+            WingetCommand = "winget upgrade BlueBlock.Ziptide",
+            FeedUrl = UpdateFeedParser.DefaultUpdateFeedUrl,
+            IsCustomFeed = false,
+            Architecture = WinHttpUpdateClient.CurrentArchitecture,
+            NotesSummary = "Adds zero-SDK Windows 11 Sparse MSIX context menu and SHA-256 verified MSI updates.",
+            CheckedAtUnixS = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+            FromCache = true,
+        };
+        ContentDialog updateDlg = ZiptideDialogs.BuildUpdateDialog(
+            RootGrid.XamlRoot,
+            RootGrid.RequestedTheme,
+            _updatePolicy,
+            sampleUpdate,
+            _ => { },
+            _ => { },
+            () => { });
+        _ = updateDlg.ShowAsync();
+        await Task.Delay(500);
+        await WindowInterop.CaptureWindowPngAsync(this, RootGrid, Path.Combine(outDir, $"{prefix}-07-updates-dialog.png"));
+        updateDlg.Hide();
 
         await Task.Delay(200);
         Close();

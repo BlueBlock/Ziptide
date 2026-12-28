@@ -11,8 +11,8 @@
 <Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <PropertyGroup>
     <NanaZipMajorVersion>1</NanaZipMajorVersion>
-    <NanaZipMinorVersion>0</NanaZipMinorVersion>
+    <NanaZipMinorVersion>1</NanaZipMinorVersion>
     <NanaZipBuildNumberDate>2026-12-28</NanaZipBuildNumberDate>
-    <NanaZipDisplayVersion>1.0</NanaZipDisplayVersion>
+    <NanaZipDisplayVersion>1.1</NanaZipDisplayVersion>
   </PropertyGroup>
 </Project>

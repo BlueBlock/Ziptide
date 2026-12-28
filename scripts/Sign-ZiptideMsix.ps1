@@ -1,38 +1,24 @@
 <#
 .SYNOPSIS
-    Repacks (matching Publisher DN) and signs a Ziptide .msixbundle for internal AD CS or enterprise code-signing deployment.
+    Repacks (matching Publisher DN) and signs a Ziptide .msixbundle or single .msix (Full or Sparse)
+    for internal AD CS, enterprise code-signing, or local self-signed deployment.
 
 .DESCRIPTION
-    Windows requires the <Identity Publisher="..." /> attribute in every inner MSIX package manifest to match the
+    Windows requires the <Identity Publisher="..." /> attribute in every MSIX manifest to match the
     exact Subject Distinguished Name (DN) of the code-signing certificate. This script automatically:
-      1. Resolves the signing certificate's exact Subject DN from -Thumbprint (LocalMachine\My, then CurrentUser\My)
-         or from -PfxPath.
-      2. Unbundles the .msixbundle with makeappx.exe, inspects every inner .msix/.appx manifest, updates Publisher
-         when needed, cleans stale signature/blockmap artifacts, repacks each modified inner package, and rebundles
-         with the original bundle version.
-      3. Signs the final .msixbundle with SHA-256 (and optional RFC 3161 timestamp) using signtool.exe.
-      4. Safely writes to -OutputPath (or updates -MsixBundlePath in place only after pack + sign succeed).
-      5. Optionally verifies the signed bundle when -Verify is specified.
-
-.EXAMPLE
-    .\scripts\Sign-ZiptideMsix.ps1 `
-        -MsixBundlePath .\Ziptide_1.0.350.0.msixbundle `
-        -Thumbprint 0123456789ABCDEF0123456789ABCDEF01234567 `
-        -TimestampUrl http://timestamp.digicert.com `
-        -Verify
-
-.EXAMPLE
-    $pw = Read-Host -Prompt 'PFX Password' -AsSecureString
-    .\scripts\Sign-ZiptideMsix.ps1 `
-        -MsixBundlePath .\Ziptide_1.0.350.0.msixbundle `
-        -OutputPath .\Ziptide_1.0.350.0_Signed.msixbundle `
-        -PfxPath .\ContosoCodeSign.pfx `
-        -PfxPassword $pw `
-        -Verify
+      1. Resolves the signing certificate's exact Subject DN from -Thumbprint (SHA-256 or SHA-1 in
+         LocalMachine\My or CurrentUser\My), from -PfxPath, or by creating/reusing a local self-signed
+         cert with -SelfSign.
+      2. Unbundles .msixbundle (or unpacks a single .msix / sparse .msix) with makeappx.exe, updates
+         Publisher when needed, cleans stale signature/blockmap metadata, and repacks cleanly.
+      3. Signs the final package with SHA-256 (and optional RFC 3161 timestamp) using signtool.exe.
+      4. Safely writes to -OutputPath (or updates the input file in place only after pack + sign succeed).
+      5. Optionally verifies the signed package when -Verify is specified.
 #>
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)]
+    [Alias('PackagePath', 'MsixPath')]
     [string]$MsixBundlePath,
 
     [string]$OutputPath = '',
@@ -42,6 +28,10 @@ param(
     [string]$PfxPath = '',
 
     [securestring]$PfxPassword,
+
+    [switch]$SelfSign,
+
+    [switch]$TrustLocalCert,
 
     [string]$TimestampUrl = '',
 
@@ -198,19 +188,19 @@ function Update-AppxManifestPublisher {
 
 # Validate inputs
 if (-not (Test-Path -LiteralPath $MsixBundlePath)) {
-    throw "MSIX bundle not found: $MsixBundlePath"
+    throw "MSIX package or bundle not found: $MsixBundlePath"
 }
 
 $hasThumbprint = -not [string]::IsNullOrWhiteSpace($Thumbprint)
 $hasPfx = -not [string]::IsNullOrWhiteSpace($PfxPath)
-if ($hasThumbprint -and $hasPfx) {
-    throw "Provide either -Thumbprint or -PfxPath, not both."
-}
-if (-not $hasThumbprint -and -not $hasPfx) {
-    throw "Provide either -Thumbprint (certificate store, e.g. AD CS) or -PfxPath."
+$signModeCount = ([int]$hasThumbprint) + ([int]$hasPfx) + ([int]$SelfSign.IsPresent)
+if ($signModeCount -ne 1) {
+    throw "Provide exactly one signing option: -Thumbprint (SHA-256 or SHA-1), -PfxPath, or -SelfSign."
 }
 
 $resolvedInputPath = (Resolve-Path -LiteralPath $MsixBundlePath).Path
+$isBundle = [System.IO.Path]::GetExtension($resolvedInputPath).Equals('.msixbundle', [System.StringComparison]::OrdinalIgnoreCase) -or
+            [System.IO.Path]::GetExtension($resolvedInputPath).Equals('.appxbundle', [System.StringComparison]::OrdinalIgnoreCase)
 if ([string]::IsNullOrWhiteSpace($OutputPath)) {
     $resolvedOutputPath = $resolvedInputPath
 } else {
@@ -242,30 +232,68 @@ $normalizedThumbprint = ''
 $resolvedPfxPath = ''
 
 if ($hasThumbprint) {
-    $normalizedThumbprint = ($Thumbprint -replace '[^0-9A-Fa-f]', '').ToUpperInvariant()
-    if ([string]::IsNullOrWhiteSpace($normalizedThumbprint)) {
+    $cleanInput = ($Thumbprint -replace '[^0-9A-Fa-f]', '').ToUpperInvariant()
+    if ([string]::IsNullOrWhiteSpace($cleanInput)) {
         throw "Thumbprint '$Thumbprint' does not contain valid hexadecimal characters."
     }
 
-    $cert = Get-Item -Path "Cert:\LocalMachine\My\$normalizedThumbprint" -ErrorAction SilentlyContinue
+    $cert = Get-ChildItem -Path Cert:\LocalMachine\My -ErrorAction SilentlyContinue |
+        Where-Object {
+            $_.HasPrivateKey -and (
+                $_.Thumbprint -eq $cleanInput -or
+                (([BitConverter]::ToString($_.GetCertHash([System.Security.Cryptography.HashAlgorithmName]::SHA256)) -replace '-', '') -eq $cleanInput)
+            )
+        } | Select-Object -First 1
     if ($null -ne $cert) {
         $useMachineStore = $true
-        Write-Host "Found certificate in Cert:\LocalMachine\My ($normalizedThumbprint)"
+        $normalizedThumbprint = $cert.Thumbprint
+        Write-Host "Found certificate in Cert:\LocalMachine\My (SHA-1: $normalizedThumbprint)"
     } else {
-        $cert = Get-Item -Path "Cert:\CurrentUser\My\$normalizedThumbprint" -ErrorAction SilentlyContinue
+        $cert = Get-ChildItem -Path Cert:\CurrentUser\My -ErrorAction SilentlyContinue |
+            Where-Object {
+                $_.HasPrivateKey -and (
+                    $_.Thumbprint -eq $cleanInput -or
+                    (([BitConverter]::ToString($_.GetCertHash([System.Security.Cryptography.HashAlgorithmName]::SHA256)) -replace '-', '') -eq $cleanInput)
+                )
+            } | Select-Object -First 1
         if ($null -ne $cert) {
             $useMachineStore = $false
-            Write-Host "Found certificate in Cert:\CurrentUser\My ($normalizedThumbprint)"
+            $normalizedThumbprint = $cert.Thumbprint
+            Write-Host "Found certificate in Cert:\CurrentUser\My (SHA-1: $normalizedThumbprint)"
         } else {
-            throw "Certificate with thumbprint '$normalizedThumbprint' was not found in Cert:\LocalMachine\My or Cert:\CurrentUser\My."
+            throw "Certificate matching '$cleanInput' with private key was not found in Cert:\LocalMachine\My or Cert:\CurrentUser\My."
         }
     }
 
-    if (-not $cert.HasPrivateKey) {
-        throw "Certificate '$normalizedThumbprint' does not have an associated private key."
-    }
-
     $publisherSubject = $cert.Subject
+} elseif ($SelfSign) {
+    $selfSubject = 'CN=Ziptide Local Shell Extension'
+    $cert = Get-ChildItem -Path Cert:\CurrentUser\My -ErrorAction SilentlyContinue |
+        Where-Object { $_.Subject -eq $selfSubject -and $_.HasPrivateKey } |
+        Sort-Object NotAfter -Descending |
+        Select-Object -First 1
+    if ($null -eq $cert) {
+        Write-Host "Creating local self-signed Code Signing certificate ($selfSubject) in Cert:\CurrentUser\My..."
+        $cert = New-SelfSignedCertificate `
+            -Type Custom `
+            -Subject $selfSubject `
+            -KeyUsage DigitalSignature `
+            -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}') `
+            -CertStoreLocation Cert:\CurrentUser\My `
+            -FriendlyName 'Ziptide Local Shell Signing'
+    }
+    $useMachineStore = $false
+    $normalizedThumbprint = $cert.Thumbprint
+    $publisherSubject = $cert.Subject
+    Write-Host "Using local self-signed certificate (SHA-1: $normalizedThumbprint)"
+
+    if ($TrustLocalCert -and -not (Test-Path "Cert:\LocalMachine\TrustedPeople\$normalizedThumbprint")) {
+        $cerTmp = Join-Path ([System.IO.Path]::GetTempPath()) "Ziptide-Local-Shell.cer"
+        Export-Certificate -Cert $cert -FilePath $cerTmp -Force | Out-Null
+        Import-Certificate -FilePath $cerTmp -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
+        Remove-Item -LiteralPath $cerTmp -Force -ErrorAction SilentlyContinue
+        Write-Host "Trusted certificate in Cert:\LocalMachine\TrustedPeople."
+    }
 } else {
     if (-not (Test-Path -LiteralPath $PfxPath)) {
         throw "PFX file not found: $PfxPath"
@@ -315,6 +343,27 @@ try {
     if ($SkipRepack) {
         Write-Host "Skipping Publisher repack (-SkipRepack specified)."
         Copy-Item -LiteralPath $resolvedInputPath -Destination $stagedBundlePath -Force
+    } elseif (-not $isBundle) {
+        $pkgWorkDir = Join-Path $tempRoot 'single_pkg'
+        New-Item -ItemType Directory -Path $pkgWorkDir -Force | Out-Null
+
+        Write-Host "Unpacking single MSIX $resolvedInputPath..."
+        Invoke-ExternalTool -FilePath $makeappx -ToolLabel 'makeappx unpack' -Arguments @(
+            'unpack', '/p', $resolvedInputPath, '/d', $pkgWorkDir, '/o'
+        )
+
+        $manifestPath = Join-Path $pkgWorkDir 'AppxManifest.xml'
+        $updateResult = Update-AppxManifestPublisher -ManifestPath $manifestPath -PublisherSubject $publisherSubject
+        if ($updateResult.Changed) {
+            Write-Host "  Updated Publisher: '$($updateResult.OldPublisher)' -> '$($updateResult.NewPublisher)'"
+            Remove-StalePackageMetadata -Directory $pkgWorkDir
+            Invoke-ExternalTool -FilePath $makeappx -ToolLabel 'makeappx pack' -Arguments @(
+                'pack', '/d', $pkgWorkDir, '/p', $stagedBundlePath, '/o', '/nv'
+            )
+        } else {
+            Write-Host "  Publisher already matches certificate Subject DN."
+            Copy-Item -LiteralPath $resolvedInputPath -Destination $stagedBundlePath -Force
+        }
     } else {
         $unbundleDir = Join-Path $tempRoot 'unbundle'
         $packagesWorkRoot = Join-Path $tempRoot 'packages'

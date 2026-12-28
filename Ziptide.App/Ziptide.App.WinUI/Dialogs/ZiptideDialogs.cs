@@ -6,6 +6,9 @@ using Microsoft.UI.Xaml.Media;
 using Windows.UI;
 using Ziptide.App.Core.Engine;
 using Ziptide.App.Core.Models;
+using Ziptide.App.Core.ShellMenu;
+using Ziptide.App.Core.Updates;
+using Ziptide.App.Interop;
 using Ziptide.App.WinUI.Services;
 
 namespace Ziptide.App.WinUI.Dialogs;
@@ -341,9 +344,15 @@ public static class ZiptideDialogs
         XamlRoot xamlRoot,
         ElementTheme theme,
         string currentThemePreference,
+        bool checkForUpdatesAutomatically,
         SandboxCapabilities capabilities,
+        UpdatePolicySettings updatePolicy,
+        ShellMenuStatus initialShellStatus,
         string? enginePath,
-        Action<string> onThemeSelected)
+        string? engineDirectory,
+        Action<string> onThemeSelected,
+        Action<bool> onAutoUpdateToggled,
+        Action? onCheckUpdatesRequested)
     {
         string normalizedPref = currentThemePreference.ToLowerInvariant() switch
         {
@@ -367,9 +376,244 @@ public static class ZiptideDialogs
             }
         };
 
+        // --- Updates Section ---
+        ToggleSwitch autoUpdateToggle = new()
+        {
+            Header = "Automatic update checks (once every 24 hours)",
+            OnContent = "Enabled (passive 24h cache, zero telemetry)",
+            OffContent = updatePolicy.DisableUpdateCheck
+                ? "Disabled by Group Policy (DisableUpdateCheck=1)"
+                : "Manual only (zero background checks)",
+            IsOn = !updatePolicy.DisableUpdateCheck && checkForUpdatesAutomatically,
+            IsEnabled = !updatePolicy.DisableUpdateCheck,
+        };
+        AutomationProperties.SetAutomationId(autoUpdateToggle, "SettingsAutoUpdateToggle");
+        autoUpdateToggle.Toggled += (_, _) =>
+        {
+            if (!updatePolicy.DisableUpdateCheck)
+            {
+                onAutoUpdateToggled(autoUpdateToggle.IsOn);
+            }
+        };
+
+        ContentDialog? dialogRef = null;
+        Button openUpdatesBtn = new()
+        {
+            Content = "Check for Updates…",
+            Visibility = updatePolicy.DisableUpdateCheck ? Visibility.Collapsed : Visibility.Visible,
+        };
+        AutomationProperties.SetAutomationId(openUpdatesBtn, "SettingsCheckUpdatesButton");
+        openUpdatesBtn.Click += (_, _) =>
+        {
+            dialogRef?.Hide();
+            onCheckUpdatesRequested?.Invoke();
+        };
+
+        StackPanel updateSection = new() { Spacing = 8 };
+        updateSection.Children.Add(autoUpdateToggle);
+        if (!updatePolicy.DisableUpdateCheck)
+        {
+            updateSection.Children.Add(openUpdatesBtn);
+        }
+
+        // --- Windows 11 Top-Level Context Menu Section (Zero-SDK Sparse MSIX) ---
+        TextBlock shellStatusText = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12.5 };
+        InfoBar shellActionInfo = new()
+        {
+            IsOpen = false,
+            IsClosable = true,
+            Severity = InfoBarSeverity.Informational,
+        };
+
+        Button selfSignBtn = new()
+        {
+            Content = "Enable Top-Level Menu (Self-Signed)",
+            Style = Application.Current.Resources["AccentButtonStyle"] as Style,
+        };
+        AutomationProperties.SetAutomationId(selfSignBtn, "SettingsEnableSparseSelfSignButton");
+
+        Button devModeBtn = new()
+        {
+            Content = "Developer Mode",
+        };
+        Button removeSparseBtn = new()
+        {
+            Content = "Remove",
+        };
+
+        TextBox certThumbBox = new()
+        {
+            Header = "Enterprise Code Signing certificate thumbprint (SHA-256 or SHA-1)",
+            PlaceholderText = "Paste thumbprint from CurrentUser\\My or LocalMachine\\My",
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+        };
+        Button byocSignBtn = new() { Content = "Sign & Register with Enterprise Cert" };
+        StackPanel byocPanel = new() { Spacing = 8 };
+        byocPanel.Children.Add(certThumbBox);
+        byocPanel.Children.Add(byocSignBtn);
+        Expander byocExpander = new()
+        {
+            Header = "Enterprise PKI / AD CS certificate signing (BYOC)",
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            Content = byocPanel,
+        };
+
+        void RefreshShellStatusUi(ShellMenuStatus st)
+        {
+            string topLevel = st.Win11TopLevel.Installed
+                ? (st.Win11TopLevel.IsSparsePackage
+                    ? $"Active (Sparse MSIX: {st.Win11TopLevel.PackageFullName})"
+                    : $"Active (Full MSIX: {st.Win11TopLevel.PackageFullName})")
+                : "Not registered (classic 'Show more options' only)";
+            string classic = st.ClassicHklmRegistered
+                ? "Registered (HKLM)"
+                : st.ClassicHkcuRegistered
+                    ? "Registered (HKCU)"
+                    : "Not registered";
+            shellStatusText.Text =
+                $"Windows 11 Top-Level Menu: {topLevel}\n" +
+                $"Classic Context Menu: {classic}  •  Native MSIX API: Ready (zero Windows SDK needed)";
+
+            bool isFullMsix = st.Win11TopLevel.Installed && !st.Win11TopLevel.IsSparsePackage;
+            bool canInstallSparse = !isFullMsix && st.ShellExtensionDllFound && !string.IsNullOrWhiteSpace(engineDirectory);
+            selfSignBtn.IsEnabled = canInstallSparse;
+            devModeBtn.Visibility = st.DeveloperModeEnabled ? Visibility.Visible : Visibility.Collapsed;
+            devModeBtn.IsEnabled = canInstallSparse && st.DeveloperModeEnabled;
+            byocSignBtn.IsEnabled = canInstallSparse;
+            removeSparseBtn.IsEnabled = st.Win11TopLevel.Installed && st.Win11TopLevel.IsSparsePackage;
+        }
+
+        RefreshShellStatusUi(initialShellStatus);
+
+        async Task RunShellActionAsync(Func<Task<ShellMenuActionResult>> action)
+        {
+            selfSignBtn.IsEnabled = false;
+            devModeBtn.IsEnabled = false;
+            byocSignBtn.IsEnabled = false;
+            removeSparseBtn.IsEnabled = false;
+            shellActionInfo.Severity = InfoBarSeverity.Informational;
+            shellActionInfo.Title = "Updating Windows 11 context menu…";
+            shellActionInfo.Message = "Packing and signing Sparse MSIX natively via Windows AppxPackaging + SignerSignEx2…";
+            shellActionInfo.IsOpen = true;
+
+            try
+            {
+                ShellMenuActionResult res = await action();
+                shellActionInfo.Severity = InfoBarSeverity.Success;
+                shellActionInfo.Title = "Context menu updated";
+                shellActionInfo.Message = res.Message;
+            }
+            catch (Exception ex)
+            {
+                shellActionInfo.Severity = InfoBarSeverity.Error;
+                shellActionInfo.Title = "Context menu update failed";
+                shellActionInfo.Message = ex.Message;
+            }
+            finally
+            {
+                ShellMenuStatus updated = await ShellMenuManager.GetStatusAsync();
+                RefreshShellStatusUi(updated);
+            }
+        }
+
+        selfSignBtn.Click += async (_, _) =>
+        {
+            if (string.IsNullOrWhiteSpace(engineDirectory))
+            {
+                return;
+            }
+
+            await RunShellActionAsync(() => ShellMenuManager.InstallSparseMenuAsync(new SparseInstallOptions(
+                engineDirectory,
+                ShellMenuManager.DefaultSparseStageDirectory,
+                SparseSigningMode.SelfSign,
+                null,
+                DryRun: false)));
+        };
+
+        devModeBtn.Click += async (_, _) =>
+        {
+            if (string.IsNullOrWhiteSpace(engineDirectory))
+            {
+                return;
+            }
+
+            await RunShellActionAsync(() => ShellMenuManager.InstallSparseMenuAsync(new SparseInstallOptions(
+                engineDirectory,
+                ShellMenuManager.DefaultSparseStageDirectory,
+                SparseSigningMode.DevMode,
+                null,
+                DryRun: false)));
+        };
+
+        byocSignBtn.Click += async (_, _) =>
+        {
+            if (string.IsNullOrWhiteSpace(engineDirectory))
+            {
+                return;
+            }
+
+            string thumb = certThumbBox.Text.Trim();
+            if (string.IsNullOrWhiteSpace(thumb))
+            {
+                shellActionInfo.Severity = InfoBarSeverity.Warning;
+                shellActionInfo.Title = "Certificate thumbprint required";
+                shellActionInfo.Message = "Enter a SHA-256 or SHA-1 Code Signing certificate thumbprint from CurrentUser\\My or LocalMachine\\My.";
+                shellActionInfo.IsOpen = true;
+                return;
+            }
+
+            await RunShellActionAsync(() => ShellMenuManager.InstallSparseMenuAsync(new SparseInstallOptions(
+                engineDirectory,
+                ShellMenuManager.DefaultSparseStageDirectory,
+                SparseSigningMode.CertThumbprint,
+                thumb,
+                DryRun: false)));
+        };
+
+        removeSparseBtn.Click += async (_, _) =>
+        {
+            await RunShellActionAsync(() => ShellMenuManager.UninstallShellMenuAsync(
+                removeSparse: true,
+                removeClassic: false,
+                MenuScope.User,
+                dryRun: false));
+        };
+
+        StackPanel shellButtonsRow = new() { Orientation = Orientation.Horizontal, Spacing = 8 };
+        shellButtonsRow.Children.Add(selfSignBtn);
+        shellButtonsRow.Children.Add(removeSparseBtn);
+
+        StackPanel shellCardContent = new() { Spacing = 10 };
+        shellCardContent.Children.Add(shellStatusText);
+        shellCardContent.Children.Add(shellButtonsRow);
+        shellCardContent.Children.Add(devModeBtn);
+        shellCardContent.Children.Add(byocExpander);
+        shellCardContent.Children.Add(shellActionInfo);
+
+        Border shellCard = new()
+        {
+            Padding = new Thickness(14),
+            CornerRadius = new CornerRadius(8),
+            BorderThickness = new Thickness(1),
+            BorderBrush = new SolidColorBrush(Color.FromArgb(40, 128, 128, 128)),
+            Child = shellCardContent,
+        };
+
+        // --- Active Enterprise Policies Table ---
         Grid policyGrid = new() { RowSpacing = 8, ColumnSpacing = 16 };
         policyGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(210) });
         policyGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+        string updatePolicyValue = updatePolicy.DisableUpdateCheck
+            ? "Disabled by GPO (DisableUpdateCheck=1)"
+            : updatePolicy.DisableSelfUpdate
+                ? "Notify only (DisableSelfUpdate=1)"
+                : "Allowed (SHA-256 verified MSI)";
+        string feedPolicyValue = string.IsNullOrWhiteSpace(updatePolicy.UpdateFeedUrl)
+            ? "GitHub Releases (default)"
+            : updatePolicy.UpdateFeedUrl;
 
         (string Key, string Value)[] rows =
         [
@@ -382,6 +626,8 @@ public static class ZiptideDialogs
             ("Max Expansion Ratio", capabilities.MaxExpansionRatio == 0 ? "Unlimited (default)" : $"{capabilities.MaxExpansionRatio}×"),
             ("Block Symlinks", capabilities.BlockSymlinks ? "Enforced" : "Validate traversal (default)"),
             ("Block NTFS ADS", capabilities.BlockAltStreams ? "Enforced" : "Default"),
+            ("Updates Policy (GPO)", updatePolicyValue),
+            ("Update Feed (GPO)", feedPolicyValue),
             ("Engine Path", enginePath ?? "Not located"),
         ];
 
@@ -412,8 +658,15 @@ public static class ZiptideDialogs
             Child = policyGrid,
         };
 
-        StackPanel panel = new() { Spacing = 14, MinWidth = 480 };
+        StackPanel panel = new() { Spacing = 14, Padding = new Thickness(0, 0, 14, 0) };
         panel.Children.Add(themeCombo);
+        panel.Children.Add(updateSection);
+        panel.Children.Add(new TextBlock
+        {
+            Text = "Windows 11 Context Menu (Sparse MSIX — Zero Windows SDK)",
+            FontWeight = FontWeights.SemiBold,
+        });
+        panel.Children.Add(shellCard);
         panel.Children.Add(new TextBlock
         {
             Text = "Active Enterprise Policies (HKLM\\Software\\Policies\\BlueBlock\\Ziptide)",
@@ -422,22 +675,335 @@ public static class ZiptideDialogs
         panel.Children.Add(policyCard);
         panel.Children.Add(new TextBlock
         {
-            Text = "Ziptide 1.0 • Zero telemetry • Zero outbound network calls • MIT / NanaZip / 7-Zip",
+            Text = $"Ziptide v{WinHttpUpdateClient.CurrentAppVersion} ({WinHttpUpdateClient.CurrentArchitecture}) • Zero telemetry • Archive engine & LPAC sandbox strictly offline • MIT / NanaZip / 7-Zip",
             FontSize = 12,
             Opacity = 0.7,
+            TextWrapping = TextWrapping.Wrap,
         });
 
         ContentDialog dialog = new()
         {
             XamlRoot = xamlRoot,
             RequestedTheme = theme,
-            Title = "Settings & Security Policies",
-            Content = new ScrollViewer { Content = panel, MaxHeight = 500 },
+            Title = "Settings, Shell Menu & Policies",
+            Content = new ScrollViewer { Content = panel, MaxHeight = 560 },
             CloseButtonText = "Done",
             DefaultButton = ContentDialogButton.Close,
         };
+        dialogRef = dialog;
         AutomationProperties.SetAutomationId(dialog, "SettingsPoliciesDialog");
         return dialog;
+    }
+
+    public static ContentDialog BuildUpdateDialog(
+        XamlRoot xamlRoot,
+        ElementTheme theme,
+        UpdatePolicySettings policy,
+        UpdateCheckResult? initialResult,
+        Action<UpdateCheckResult> onResultUpdated,
+        Action<string> copyToClipboard,
+        Action onExitForInstaller)
+    {
+        UpdateCheckResult? current = initialResult;
+        bool busy = false;
+
+        TextBlock currentVerText = new() { Text = $"v{WinHttpUpdateClient.CurrentAppVersion}", FontWeight = FontWeights.SemiBold };
+        TextBlock latestVerText = new() { Text = "—", FontWeight = FontWeights.SemiBold };
+        TextBlock sourceText = new() { Text = "GitHub Releases", FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
+        TextBlock notesText = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12.5, Opacity = 0.85, Visibility = Visibility.Collapsed };
+        InfoBar statusBar = new() { IsOpen = false, IsClosable = false };
+
+        TextBox wingetBox = new()
+        {
+            IsReadOnly = true,
+            FontFamily = new FontFamily("Cascadia Mono, Consolas"),
+            FontSize = 12,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+        };
+        Button copyWingetBtn = new() { Content = "Copy" };
+        copyWingetBtn.Click += (_, _) =>
+        {
+            if (!string.IsNullOrWhiteSpace(wingetBox.Text))
+            {
+                copyToClipboard(wingetBox.Text);
+                copyWingetBtn.Content = "Copied";
+            }
+        };
+
+        Grid wingetRow = new() { ColumnSpacing = 8 };
+        wingetRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        wingetRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        Grid.SetColumn(wingetBox, 0);
+        Grid.SetColumn(copyWingetBtn, 1);
+        wingetRow.Children.Add(wingetBox);
+        wingetRow.Children.Add(copyWingetBtn);
+
+        StackPanel wingetPanel = new() { Spacing = 4, Visibility = Visibility.Collapsed };
+        wingetPanel.Children.Add(new TextBlock { Text = "Alternative CLI upgrade command", FontSize = 12, Opacity = 0.72 });
+        wingetPanel.Children.Add(wingetRow);
+
+        Button installBtn = new()
+        {
+            Content = "Install Update",
+            Style = Application.Current.Resources["AccentButtonStyle"] as Style,
+            IsEnabled = false,
+        };
+        AutomationProperties.SetAutomationId(installBtn, "UpdateInstallButton");
+
+        Button openNotesBtn = new() { Content = "Release Notes", IsEnabled = false };
+        Button recheckBtn = new() { Content = "Check Again" };
+        AutomationProperties.SetAutomationId(recheckBtn, "UpdateRecheckButton");
+
+        void RenderState()
+        {
+            recheckBtn.IsEnabled = !busy && !policy.DisableUpdateCheck;
+            recheckBtn.Content = busy ? "Checking…" : "Check Again";
+
+            if (policy.DisableUpdateCheck)
+            {
+                latestVerText.Text = "Disabled";
+                sourceText.Text = "Blocked by Group Policy";
+                statusBar.Severity = InfoBarSeverity.Informational;
+                statusBar.Title = "Updates managed by administrator";
+                statusBar.Message = "Group Policy DisableUpdateCheck=1 is active. Update checks and downloads are disabled.";
+                statusBar.IsOpen = true;
+                installBtn.IsEnabled = false;
+                openNotesBtn.IsEnabled = false;
+                wingetPanel.Visibility = Visibility.Collapsed;
+                notesText.Visibility = Visibility.Collapsed;
+                return;
+            }
+
+            if (current is null)
+            {
+                latestVerText.Text = busy ? "Checking…" : "Not checked yet";
+                sourceText.Text = policy.UpdateFeedUrl ?? "GitHub Releases";
+                statusBar.IsOpen = false;
+                installBtn.IsEnabled = false;
+                openNotesBtn.IsEnabled = false;
+                return;
+            }
+
+            currentVerText.Text = $"v{current.CurrentVersion} ({current.Architecture})";
+            sourceText.Text = (current.IsCustomFeed ? current.FeedUrl : "GitHub Releases") +
+                              (current.FromCache ? " (24h cache)" : string.Empty);
+
+            if (!string.IsNullOrWhiteSpace(current.NotesSummary))
+            {
+                notesText.Text = current.NotesSummary;
+                notesText.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                notesText.Visibility = Visibility.Collapsed;
+            }
+
+            if (!string.IsNullOrWhiteSpace(current.WingetCommand))
+            {
+                wingetBox.Text = current.WingetCommand;
+                copyWingetBtn.Content = "Copy";
+                wingetPanel.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                wingetPanel.Visibility = Visibility.Collapsed;
+            }
+
+            openNotesBtn.IsEnabled = !busy && !string.IsNullOrWhiteSpace(current.ReleaseUrl);
+
+            switch (current.Status)
+            {
+                case UpdateStatusKind.UpdateAvailable:
+                    latestVerText.Text = $"v{current.LatestVersion}";
+                    statusBar.Severity = InfoBarSeverity.Informational;
+                    statusBar.Title = $"Ziptide v{current.LatestVersion} is available";
+                    statusBar.Message = current.SelfUpdateSupported
+                        ? $"Ready to download {current.MsiAssetName}, verify SHA-256 natively, and run Windows Installer."
+                        : current.SelfUpdateDisabledReason ?? "Download the latest release from the release page.";
+                    statusBar.IsOpen = true;
+                    installBtn.IsEnabled = !busy && current.SelfUpdateSupported;
+                    break;
+
+                case UpdateStatusKind.UpToDate:
+                    latestVerText.Text = $"v{current.LatestVersion}";
+                    statusBar.Severity = InfoBarSeverity.Success;
+                    statusBar.Title = "You're up to date";
+                    statusBar.Message = $"Ziptide v{current.CurrentVersion} is the latest release.";
+                    statusBar.IsOpen = true;
+                    installBtn.IsEnabled = false;
+                    break;
+
+                case UpdateStatusKind.DisabledByPolicy:
+                    latestVerText.Text = "Disabled";
+                    statusBar.Severity = InfoBarSeverity.Informational;
+                    statusBar.Title = "Disabled by Group Policy";
+                    statusBar.Message = current.Error ?? "Update checks are disabled by Group Policy.";
+                    statusBar.IsOpen = true;
+                    installBtn.IsEnabled = false;
+                    break;
+
+                default:
+                    latestVerText.Text = "Unavailable";
+                    statusBar.Severity = InfoBarSeverity.Warning;
+                    statusBar.Title = "Update check failed";
+                    statusBar.Message = current.Error ?? "Unable to reach update server.";
+                    statusBar.IsOpen = true;
+                    installBtn.IsEnabled = false;
+                    break;
+            }
+        }
+
+        async Task RunCheckAsync(bool force)
+        {
+            if (busy || policy.DisableUpdateCheck)
+            {
+                return;
+            }
+
+            busy = true;
+            RenderState();
+            try
+            {
+                current = await WinHttpUpdateClient.CheckForUpdatesAsync(policy, forceRefresh: force);
+                onResultUpdated(current);
+            }
+            finally
+            {
+                busy = false;
+                RenderState();
+            }
+        }
+
+        recheckBtn.Click += async (_, _) => await RunCheckAsync(force: true);
+
+        openNotesBtn.Click += (_, _) =>
+        {
+            if (!string.IsNullOrWhiteSpace(current?.ReleaseUrl))
+            {
+                try
+                {
+                    WinHttpUpdateClient.OpenReleaseUrl(current.ReleaseUrl, policy);
+                }
+                catch (Exception ex)
+                {
+                    statusBar.Severity = InfoBarSeverity.Error;
+                    statusBar.Title = "Could not open URL";
+                    statusBar.Message = ex.Message;
+                    statusBar.IsOpen = true;
+                }
+            }
+        };
+
+        installBtn.Click += async (_, _) =>
+        {
+            if (busy)
+            {
+                return;
+            }
+
+            busy = true;
+            installBtn.IsEnabled = false;
+            recheckBtn.IsEnabled = false;
+            openNotesBtn.IsEnabled = false;
+            statusBar.Severity = InfoBarSeverity.Informational;
+            statusBar.Title = "Downloading & verifying SHA-256…";
+            statusBar.Message = "Downloading the MSI over WinHTTP and verifying its SHA-256 digest before launching msiexec…";
+            statusBar.IsOpen = true;
+
+            try
+            {
+                InstallUpdateResult res = await WinHttpUpdateClient.InstallUpdateAsync(policy, dryRun: false);
+                statusBar.Severity = InfoBarSeverity.Success;
+                statusBar.Title = res.Launched ? "Installer launched" : "Already up to date";
+                statusBar.Message = res.Message;
+                if (res.Launched)
+                {
+                    await Task.Delay(900);
+                    onExitForInstaller();
+                }
+            }
+            catch (Exception ex)
+            {
+                statusBar.Severity = InfoBarSeverity.Error;
+                statusBar.Title = "Update installation failed";
+                statusBar.Message = ex.Message;
+            }
+            finally
+            {
+                busy = false;
+                RenderState();
+            }
+        };
+
+        Grid summaryGrid = new() { RowSpacing = 6, ColumnSpacing = 16 };
+        summaryGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(130) });
+        summaryGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        summaryGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        summaryGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        summaryGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+        void AddStatRow(int row, string label, TextBlock value)
+        {
+            TextBlock k = new() { Text = label, Opacity = 0.72 };
+            Grid.SetRow(k, row);
+            Grid.SetColumn(k, 0);
+            Grid.SetRow(value, row);
+            Grid.SetColumn(value, 1);
+            summaryGrid.Children.Add(k);
+            summaryGrid.Children.Add(value);
+        }
+
+        AddStatRow(0, "Current version", currentVerText);
+        AddStatRow(1, "Latest version", latestVerText);
+        AddStatRow(2, "Update source", sourceText);
+
+        Border summaryCard = new()
+        {
+            Padding = new Thickness(12),
+            CornerRadius = new CornerRadius(8),
+            BorderThickness = new Thickness(1),
+            BorderBrush = new SolidColorBrush(Color.FromArgb(40, 128, 128, 128)),
+            Child = summaryGrid,
+        };
+
+        StackPanel actionsRow = new() { Orientation = Orientation.Horizontal, Spacing = 8 };
+        actionsRow.Children.Add(installBtn);
+        actionsRow.Children.Add(openNotesBtn);
+        actionsRow.Children.Add(recheckBtn);
+
+        StackPanel panel = new() { Spacing = 12 };
+        panel.Children.Add(new TextBlock
+        {
+            Text = "Passive checks run at most once every 24 hours with zero telemetry or machine IDs. Installs are strictly opt-in and SHA-256 verified against SHA256SUMS.txt before Windows Installer launches.",
+            FontSize = 12,
+            Opacity = 0.75,
+            TextWrapping = TextWrapping.Wrap,
+        });
+        panel.Children.Add(summaryCard);
+        panel.Children.Add(statusBar);
+        panel.Children.Add(notesText);
+        panel.Children.Add(wingetPanel);
+        panel.Children.Add(actionsRow);
+
+        RenderState();
+
+        ContentDialog dlg = new()
+        {
+            XamlRoot = xamlRoot,
+            RequestedTheme = theme,
+            Title = "Ziptide Updates",
+            Content = panel,
+            CloseButtonText = "Close",
+            DefaultButton = ContentDialogButton.Close,
+        };
+        AutomationProperties.SetAutomationId(dlg, "UpdateStatusDialog");
+
+        if (current is null && !policy.DisableUpdateCheck)
+        {
+            dlg.Opened += async (_, _) => await RunCheckAsync(force: false);
+        }
+
+        return dlg;
     }
 
     public static ContentDialog BuildPasswordPromptDialog(

@@ -56,33 +56,64 @@
           MaxWidth="420" />
       </StackPanel>
 
-      <!-- Live Clickable Security Shield Pill in Titlebar -->
-      <Button
-        x:Name="SecurityShieldButton"
+      <!-- Right Titlebar Pills: Optional Update Badge + Live Security Shield -->
+      <StackPanel
         Grid.Column="2"
-        AutomationProperties.AutomationId="SecurityShieldPillButton"
-        Click="SecurityShieldButton_Click"
-        Padding="10,4"
-        CornerRadius="14"
-        VerticalAlignment="Center"
-        Background="{ThemeResource ZiptideShieldSafeBg}"
-        BorderBrush="{ThemeResource ZiptideShieldSafeBorder}"
-        BorderThickness="1"
-        ToolTipService.ToolTip="Active isolation tier &amp; parser engine (click to toggle Security Inspector)">
-        <StackPanel Orientation="Horizontal" Spacing="6">
-          <FontIcon
-            x:Name="SecurityShieldIcon"
-            Glyph="&#xEA18;"
-            FontSize="13"
-            Foreground="{ThemeResource ZiptideShieldSafeFg}" />
-          <TextBlock
-            x:Name="SecurityShieldText"
-            Text="Probing LPAC…"
-            FontSize="12"
-            FontWeight="SemiBold"
-            Foreground="{ThemeResource ZiptideShieldSafeFg}" />
-        </StackPanel>
-      </Button>
+        Orientation="Horizontal"
+        Spacing="8"
+        VerticalAlignment="Center">
+        <Button
+          x:Name="UpdatePillButton"
+          AutomationProperties.AutomationId="UpdateAvailablePillButton"
+          Visibility="Collapsed"
+          Click="UpdatePillButton_Click"
+          Padding="10,4"
+          CornerRadius="14"
+          VerticalAlignment="Center"
+          Background="{ThemeResource ZiptideShieldInfoBg}"
+          BorderBrush="{ThemeResource ZiptideShieldInfoBorder}"
+          BorderThickness="1"
+          ToolTipService.ToolTip="A newer version of Ziptide is available (click to inspect or install)">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <FontIcon
+              Glyph="&#xE896;"
+              FontSize="12"
+              Foreground="{ThemeResource ZiptideShieldInfoFg}" />
+            <TextBlock
+              x:Name="UpdatePillText"
+              Text="Update available"
+              FontSize="12"
+              FontWeight="SemiBold"
+              Foreground="{ThemeResource ZiptideShieldInfoFg}" />
+          </StackPanel>
+        </Button>
+
+        <Button
+          x:Name="SecurityShieldButton"
+          AutomationProperties.AutomationId="SecurityShieldPillButton"
+          Click="SecurityShieldButton_Click"
+          Padding="10,4"
+          CornerRadius="14"
+          VerticalAlignment="Center"
+          Background="{ThemeResource ZiptideShieldSafeBg}"
+          BorderBrush="{ThemeResource ZiptideShieldSafeBorder}"
+          BorderThickness="1"
+          ToolTipService.ToolTip="Active isolation tier &amp; parser engine (click to toggle Security Inspector)">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <FontIcon
+              x:Name="SecurityShieldIcon"
+              Glyph="&#xEA18;"
+              FontSize="13"
+              Foreground="{ThemeResource ZiptideShieldSafeFg}" />
+            <TextBlock
+              x:Name="SecurityShieldText"
+              Text="Probing LPAC…"
+              FontSize="12"
+              FontWeight="SemiBold"
+              Foreground="{ThemeResource ZiptideShieldSafeFg}" />
+          </StackPanel>
+        </Button>
+      </StackPanel>
     </Grid>
 
     <!-- ROW 1: Fluent 2 Labeled Action Ribbon -->
@@ -827,18 +858,26 @@
       <TextBlock
         x:Name="BottomLeftStatusText"
         Grid.Column="0"
-        Text="Ready • Zero network calls"
+        Text="Ready • Archive engine strictly offline"
         FontSize="12"
         Opacity="0.72"
         VerticalAlignment="Center" />
 
-      <TextBlock
-        x:Name="BottomRightStatusText"
-        Grid.Column="1"
-        Text="Ziptide 1.0 (.NET 11 • WinUI 3)"
-        FontSize="12"
-        Opacity="0.65"
-        VerticalAlignment="Center" />
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+        <HyperlinkButton
+          x:Name="CheckUpdatesFooterButton"
+          AutomationProperties.AutomationId="CheckUpdatesFooterButton"
+          Content="Check for Updates"
+          Padding="4,0"
+          FontSize="12"
+          Click="UpdatePillButton_Click" />
+        <TextBlock
+          x:Name="BottomRightStatusText"
+          Text="Ziptide (.NET 11 • WinUI 3)"
+          FontSize="12"
+          Opacity="0.65"
+          VerticalAlignment="Center" />
+      </StackPanel>
     </Grid>
   </Grid>
 </Window>

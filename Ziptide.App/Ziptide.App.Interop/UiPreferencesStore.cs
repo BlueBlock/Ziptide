@@ -14,19 +14,21 @@ public sealed class UiPreferencesStore
     {
         public string ThemePreference { get; set; } = "System"; // System | Dark | Light
         public bool ShowInspector { get; set; } = true;
+        public bool CheckForUpdatesAutomatically { get; set; } = true;
         public List<RecentArchiveItem> RecentArchives { get; set; } = [];
     }
+
+    public static string AppDataDirectory => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "BlueBlock",
+        "Ziptide");
 
     private static readonly JsonSerializerOptions JsonOpts = new() { WriteIndented = true };
     private readonly string _stateFilePath;
 
     public UiPreferencesStore()
     {
-        string dir = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "BlueBlock",
-            "Ziptide");
-        _stateFilePath = Path.Combine(dir, "ui-state.json");
+        _stateFilePath = Path.Combine(AppDataDirectory, "ui-state.json");
     }
 
     public UiState Load()

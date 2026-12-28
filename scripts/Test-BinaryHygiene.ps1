@@ -20,21 +20,33 @@
 param(
     [Parameter(Mandatory = $true, Position = 0, ValueFromRemainingArguments = $true)]
     [ValidateNotNullOrEmpty()]
-    [string[]]$Paths
+    [string[]]$Paths,
+
+    [switch]$AllowUpdateClient
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $ForbiddenDlls = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
-foreach ($dll in @(
-    'winhttp.dll',
-    'wininet.dll',
-    'urlmon.dll',
-    'ws2_32.dll',
-    'wsock32.dll',
-    'mswsock.dll'
-)) {
+$blockedDllList = if ($AllowUpdateClient) {
+    @(
+        'wininet.dll',
+        'ws2_32.dll',
+        'wsock32.dll',
+        'mswsock.dll'
+    )
+} else {
+    @(
+        'winhttp.dll',
+        'wininet.dll',
+        'urlmon.dll',
+        'ws2_32.dll',
+        'wsock32.dll',
+        'mswsock.dll'
+    )
+}
+foreach ($dll in $blockedDllList) {
     [void]$ForbiddenDlls.Add($dll)
 }
 
