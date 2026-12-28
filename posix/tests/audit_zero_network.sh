@@ -3,9 +3,15 @@
 # Fails if any network library or POSIX socket/DNS symbol is linked into `ziptide`.
 set -euo pipefail
 
+ALLOW_UNIX_IPC=0
+if [[ "${1:-}" == "--allow-unix-ipc" ]]; then
+    ALLOW_UNIX_IPC=1
+    shift
+fi
+
 BIN="${1:-}"
 if [[ -z "$BIN" || ! -x "$BIN" ]]; then
-    echo "Usage: $0 <path-to-ziptide-binary>" >&2
+    echo "Usage: $0 [--allow-unix-ipc] <path-to-binary>" >&2
     exit 2
 fi
 
@@ -13,7 +19,14 @@ OS="$(uname -s)"
 FAIL=0
 
 FORBIDDEN_LIBS_REGEX='(libssl|libcurl|libhttp|libnghttp|libcares|libnss_dns|CFNetwork|NSURLSession|Network\.framework)'
-FORBIDDEN_SYMS_REGEX='(^|[^a-zA-Z0-9_])_?(socket|connect|bind|listen|accept|accept4|sendto|recvfrom|sendmsg|recvmsg|getaddrinfo|getnameinfo|gethostbyname|gethostbyaddr|curl_easy_init|SSL_CTX_new|SSL_connect)($|@|[^a-zA-Z0-9_])'
+if [[ "$ALLOW_UNIX_IPC" -eq 1 ]]; then
+    # Used for interactive TUI binaries where crossterm/signal-hook-mio imports
+    # sendmsg/recvmsg for local SIGWINCH resize pipes while still forbidding all
+    # socket creation, DNS resolution, listening, and remote send/recv symbols.
+    FORBIDDEN_SYMS_REGEX='(^|[^a-zA-Z0-9_])_?(socket|connect|bind|listen|accept|accept4|sendto|recvfrom|getaddrinfo|getnameinfo|gethostbyname|gethostbyaddr|curl_easy_init|SSL_CTX_new|SSL_connect)($|@|[^a-zA-Z0-9_])'
+else
+    FORBIDDEN_SYMS_REGEX='(^|[^a-zA-Z0-9_])_?(socket|connect|bind|listen|accept|accept4|sendto|recvfrom|sendmsg|recvmsg|getaddrinfo|getnameinfo|gethostbyname|gethostbyaddr|curl_easy_init|SSL_CTX_new|SSL_connect)($|@|[^a-zA-Z0-9_])'
+fi
 
 echo "=== Zero-Network Static Binary Audit ($OS): $BIN ==="
 

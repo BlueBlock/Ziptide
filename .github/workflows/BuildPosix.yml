@@ -66,7 +66,7 @@ jobs:
           cargo doc --lib --no-deps --locked
           cargo build --release --locked
           cd ..
-          bash posix/tests/audit_zero_network.sh tui/target/release/ziptide-tui
+          bash posix/tests/audit_zero_network.sh --allow-unix-ipc tui/target/release/ziptide-tui
 
       - name: Package Release Tarball (CLI + TUI)
         env:
@@ -81,7 +81,7 @@ jobs:
           strip --strip-unneeded "dist/${PKG}/bin/ziptide"
           # Verify zero-network & ELF hardening on both shipped binaries
           bash posix/tests/audit_zero_network.sh "dist/${PKG}/bin/ziptide"
-          bash posix/tests/audit_zero_network.sh "dist/${PKG}/bin/ziptide-tui"
+          bash posix/tests/audit_zero_network.sh --allow-unix-ipc "dist/${PKG}/bin/ziptide-tui"
           # Verify seamless `ziptide browse` handoff to sibling `ziptide-tui`
           "dist/${PKG}/bin/ziptide" browse --version | grep -q '^ziptide-tui '
           cp License.md ReadMe.md Security.md "dist/${PKG}/"
