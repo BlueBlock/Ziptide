@@ -38,8 +38,8 @@ Ziptide enforces defense-in-depth mitigations across its native Windows componen
 - **Child-Process Blocking:** Child process creation is blocked by default in CLI (`ZiptideC.exe`) and self-extracting (`*.sfx`) components (`AllowChildProcessCreation = 0`).
 - **Mark-of-the-Web (MOTW) Propagation:** Supports propagating NTFS `Zone.Identifier` alternate data streams onto extracted files (`WriteZoneIdExtract`), controllable via Group Policy.
 - **Enterprise Policy Allowlists & Blocklists:** Administrators can restrict active archive handlers and codecs via `HKLM\Software\Policies\BlueBlock\Ziptide` using the provided ADMX/ADML templates (see [Documents/Policies.md](Documents/Policies.md)).
-- **Zero-Network & Zero-Store Guarantee:** All Microsoft Store (`StoreContext`) and Sponsor Edition code paths are removed. Ziptide performs zero background network calls, zero telemetry, and zero automatic update checks — verified automatically in CI via PE binary import and string hygiene audits.
-- **Build-From-Source Policy:** All build tasks (`NanaZip.Build.Tasks`) and native binaries are compiled from source in CI with zero checked-in precompiled build binaries.
+- **Zero-Network Archive Engine & Zero-Store Guarantee:** All Microsoft Store (`StoreContext`) and Sponsor Edition code paths are removed. Every native/Rust archive-parsing, LPAC sandbox, Pure-Rust codec, shell-extension, and CLI (`ZiptideC.exe` / `ZiptideG.exe` / `Ziptide.exe`) binary makes zero outbound network calls — verified automatically in CI via PE binary import and string hygiene audits (`scripts/Test-BinaryHygiene.ps1`). The interactive WinUI 3 UI (`Ziptide.App`) and `ZiptideCtl` CLI provide an optional 24h update check and opt-in SHA-256 verified MSI updater controlled via GPO (`DisableUpdateCheck`, `DisableSelfUpdate`, `UpdateFeedUrl`).
+- **Build-From-Source & Code Signing Policy:** All build tasks (`NanaZip.Build.Tasks`) and native binaries are compiled from source in CI with zero checked-in precompiled build binaries. See [CODE-SIGNING-POLICY.md](CODE-SIGNING-POLICY.md) for signing, verification, and maintainer role governance.
 
 ## Ownership & Supply-Chain Stewardship
 

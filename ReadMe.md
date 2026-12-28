@@ -68,6 +68,7 @@ See [Documents/EnterpriseDeployment.md](Documents/EnterpriseDeployment.md) for c
 
 ## Documentation
 - [CHANGELOG.md](CHANGELOG.md) — Release history
+- [CODE-SIGNING-POLICY.md](CODE-SIGNING-POLICY.md) — Code signing, CI provenance, and verification policy
 - [Documents/EnterpriseDeployment.md](Documents/EnterpriseDeployment.md) — AD GPO, Intune, AD CS MSIX, and hardening guide
 - [Documents/Policies.md](Documents/Policies.md) — Group Policy & registry reference
 - [Documents/Privacy.md](Documents/Privacy.md) — Zero-telemetry privacy statement
