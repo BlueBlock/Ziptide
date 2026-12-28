@@ -257,21 +257,17 @@ Provide an opt-in **"High-Security Workstation"** preset (Windows `.reg`/GPO gui
 
 ---
 
-### Phase 6 — Linux / Omarchy Desktop Integration & Native Packaging (`v1.2.0`)
+### Phase 6 — Linux / Omarchy Desktop Integration & Native Packaging (`v1.2.0` — Implemented)
 *Goal: First-class Arch/Omarchy integration across terminal, Hyprland launcher, and every major Linux file manager.*
 
-- [ ] **6.1 Freedesktop MIME & `.desktop` Integration (`packaging/linux/desktop/`):**
-  - `io.github.blueblock.ziptide.desktop` launching `ziptide browse %f` inside the user's preferred terminal (`$TERMINAL` / `xdg-terminal-exec`, which Omarchy configures automatically for Ghostty/Alacritty/Kitty!).
-  - Full `MimeType=` declarations for `.7z`, `.zip`, `.rar`, `.tar.*`, `.zst`, `.lz4`, `.br`, `.iso`, `.cab`, `.wim`, `.deb`, `.rpm`, `.cbz`, `.cbr` + `ziptide` SVG/PNG Freedesktop hicolor icons generated from `Assets/ZiptideSources/`.
-- [ ] **6.2 Omarchy & File Manager Actions (`packaging/linux/integrations/`):**
-  - **Nautilus** (Omarchy classic default): Python/script extension providing *Extract Here*, *Extract Here (Smart)*, *Extract to Folder*, *Compress with Ziptide…*, and *Checksums*.
-  - **Dolphin / Thunar / Nemo:** KIO ServiceMenu `.desktop`, Thunar `uca.xml` snippet, and `.nemo_action` definitions.
-  - **Omarchy / Hyprland / Walker Helper (`ziptide-menu`):** Interactive launcher helper (`walker --dmenu` / `fuzzel` / `rofi` / `fzf` auto-detected) for one-keystroke *Extract Smart / Extract To / Compress (.tar.zst, .7z, .zip) / Browse in TUI / SHA-256*, plus a ready-to-paste Hyprland floating window rule (`windowrulev2 = float, class:^(ziptide-tui)$`) for Omarchy configs.
-  - Works seamlessly with Omarchy's newer file managers (**Folio**, **Flea**, **Strata**) via standard `xdg-open` / `xdg-mime` registration.
-- [ ] **6.3 Linux Distribution Packaging (`packaging/linux/`):**
-  - **Arch Linux / Omarchy:** Source `PKGBUILD` (`ziptide`) and prebuilt `PKGBUILD` (`ziptide-bin`) ready for AUR (installable via `yay`/`paru` or Omarchy package tooling).
-  - **Debian / Ubuntu (`.deb`) & Fedora / RHEL (`.rpm`):** Built in CI via `nfpm` (pure Go/zero-container, reproducible packages including `/etc/ziptide/policy.toml.example`, completions, man page, and `.desktop`/icons).
-  - **Portable Static/Minimal Tarballs** (`x86_64`, `aarch64`) with SHA-256 + SLSA provenance.
+- [x] **6.1 Freedesktop MIME & `.desktop` Integration (`packaging/linux/desktop/`):**
+  - `io.github.blueblock.ziptide.desktop` launching `ziptide browse %f` inside the user's preferred terminal (`Terminal=true`, `StartupWMClass=ziptide-tui`), plus full `MimeType=` declarations for `.7z`, `.zip`, `.rar`, `.tar.*`, `.zst`, `.lz4`, `.br`, `.iso`, `.cab`, `.wim`, `.deb`, `.rpm`, `.cbz`, `.cbr`, `.cpio`, `.squashfs` and hicolor PNG icons (`48x48`, `128x128`, `256x256`) sourced from `Assets/`.
+- [x] **6.2 Omarchy & File Manager Actions (`packaging/linux/integrations/`):**
+  - **Omarchy / Hyprland / Walker Helper (`ziptide-menu`):** Unified zero-network launcher (`walker --dmenu` / `fuzzel` / `rofi` / `wofi` / `fzf` auto-detected) and action CLI (`--browse`, `--smart-extract` with transparent two-layer `.tar.zst`/`.tar.gz`/`.tar.xz`/`.tar.bz2` streaming, `--extract-here`, `--extract-to-folder`, `--compress tar.zst|7z|zip`, `--test`, `--checksum`), plus `hyprland-ziptide.conf` floating window rules (`windowrulev2 = float, class:^(ziptide-tui)$`) and zero-sudo `install-user-integrations.sh`.
+  - **Nautilus** (`nautilus/ziptide-nautilus.py`), **Dolphin** (`dolphin/ziptide-dolphin.desktop`), **Thunar** (`thunar/ziptide-thunar-uca.xml`), and **Nemo** (`nemo/*.nemo_action`) right-click integrations delegating cleanly to `ziptide-menu`, plus `xdg-open` / `xdg-mime` compatibility for Omarchy's Folio, Flea, and Strata.
+- [x] **6.3 Linux Distribution Packaging (`packaging/linux/`):**
+  - **Arch Linux / Omarchy:** Source `PKGBUILD` (`packaging/linux/arch/ziptide/PKGBUILD`) and prebuilt `PKGBUILD` (`packaging/linux/arch/ziptide-bin/PKGBUILD`) ready for AUR.
+  - **Debian / Ubuntu (`.deb`) & Fedora / RHEL (`.rpm`):** Built in `.github/workflows/BuildPosix.yml` via SHA-256-pinned `nfpm` (`packaging/linux/nfpm/nfpm.yaml`) for `x86_64` (`amd64`) and `aarch64` (`arm64`) with automated `dpkg-deb`/`rpm` inspection, `packaging/linux/tests/test_linux_integrations.sh` E2E verification, SHA-256 checksums, and SLSA build provenance attestations.
 
 ---
 

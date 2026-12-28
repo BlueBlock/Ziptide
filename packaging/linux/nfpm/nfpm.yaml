@@ -1,0 +1,149 @@
+# nFPM package definition for reproducible Debian/Ubuntu (.deb) & Fedora/RHEL (.rpm) builds
+# Invoked from repo root with ZIPTIDE_VERSION and NFPM_ARCH set in environment:
+#   ZIPTIDE_VERSION=1.2.0 NFPM_ARCH=amd64 nfpm pkg --config packaging/linux/nfpm/nfpm.yaml --packager deb --target ...
+
+name: "ziptide"
+arch: "${NFPM_ARCH}"
+platform: "linux"
+version: "${ZIPTIDE_VERSION}"
+release: "1"
+section: "utils"
+priority: "optional"
+maintainer: "BlueBlock <476010+BlueBlock@users.noreply.github.com>"
+vendor: "BlueBlock"
+homepage: "https://github.com/BlueBlock/Ziptide"
+license: "MIT AND LGPL-2.1-or-later AND BSD-3-Clause"
+description: |
+  Zero-telemetry, enterprise-hardened archive manager CLI and keyboard-first TUI.
+  Supports 70+ archive formats (7z, zip, tar, zstd, lz4, brotli, rar, iso, wim,
+  squashfs, cab, deb, rpm) with fail-closed /etc/ziptide/policy.toml governance,
+  PR_SET_MDWE + seccomp-bpf hardening, origin xattr propagation, Omarchy/Hyprland
+  theme-inheriting TUI (`ziptide browse`), and desktop file-manager integrations.
+
+contents:
+  # Core CLI, TUI & desktop launcher helper
+  - src: "${NFPM_STAGE_DIR}/bin/ziptide"
+    dst: "/usr/bin/ziptide"
+    file_info:
+      mode: 0755
+  - src: "${NFPM_STAGE_DIR}/bin/ziptide-tui"
+    dst: "/usr/bin/ziptide-tui"
+    file_info:
+      mode: 0755
+  - src: "${NFPM_STAGE_DIR}/bin/ziptide-menu"
+    dst: "/usr/bin/ziptide-menu"
+    file_info:
+      mode: 0755
+
+  # Man page & shell completions
+  - src: "${NFPM_STAGE_DIR}/share/man/man1/ziptide.1"
+    dst: "/usr/share/man/man1/ziptide.1"
+    file_info:
+      mode: 0644
+  - src: "${NFPM_STAGE_DIR}/share/bash-completion/completions/ziptide"
+    dst: "/usr/share/bash-completion/completions/ziptide"
+    file_info:
+      mode: 0644
+  - src: "${NFPM_STAGE_DIR}/share/zsh/site-functions/_ziptide"
+    dst: "/usr/share/zsh/site-functions/_ziptide"
+    file_info:
+      mode: 0644
+  - src: "${NFPM_STAGE_DIR}/share/fish/vendor_completions.d/ziptide.fish"
+    dst: "/usr/share/fish/vendor_completions.d/ziptide.fish"
+    file_info:
+      mode: 0644
+
+  # Freedesktop .desktop entry & hicolor PNG icons
+  - src: "${NFPM_STAGE_DIR}/share/applications/io.github.blueblock.ziptide.desktop"
+    dst: "/usr/share/applications/io.github.blueblock.ziptide.desktop"
+    file_info:
+      mode: 0644
+  - src: "${NFPM_STAGE_DIR}/share/icons/hicolor/48x48/apps/ziptide.png"
+    dst: "/usr/share/icons/hicolor/48x48/apps/ziptide.png"
+    file_info:
+      mode: 0644
+  - src: "${NFPM_STAGE_DIR}/share/icons/hicolor/128x128/apps/ziptide.png"
+    dst: "/usr/share/icons/hicolor/128x128/apps/ziptide.png"
+    file_info:
+      mode: 0644
+  - src: "${NFPM_STAGE_DIR}/share/icons/hicolor/256x256/apps/ziptide.png"
+    dst: "/usr/share/icons/hicolor/256x256/apps/ziptide.png"
+    file_info:
+      mode: 0644
+
+  # File manager integrations (Nautilus, Dolphin, Nemo)
+  - src: "${NFPM_STAGE_DIR}/share/nautilus-python/extensions/ziptide-nautilus.py"
+    dst: "/usr/share/nautilus-python/extensions/ziptide-nautilus.py"
+    file_info:
+      mode: 0644
+  - src: "${NFPM_STAGE_DIR}/share/kio/servicemenus/ziptide-dolphin.desktop"
+    dst: "/usr/share/kio/servicemenus/ziptide-dolphin.desktop"
+    file_info:
+      mode: 0755
+  - src: "${NFPM_STAGE_DIR}/share/nemo/actions/ziptide-browse.nemo_action"
+    dst: "/usr/share/nemo/actions/ziptide-browse.nemo_action"
+    file_info:
+      mode: 0644
+  - src: "${NFPM_STAGE_DIR}/share/nemo/actions/ziptide-extract-smart.nemo_action"
+    dst: "/usr/share/nemo/actions/ziptide-extract-smart.nemo_action"
+    file_info:
+      mode: 0644
+  - src: "${NFPM_STAGE_DIR}/share/nemo/actions/ziptide-compress-tar-zst.nemo_action"
+    dst: "/usr/share/nemo/actions/ziptide-compress-tar-zst.nemo_action"
+    file_info:
+      mode: 0644
+  - src: "${NFPM_STAGE_DIR}/share/nemo/actions/ziptide-compress-7z.nemo_action"
+    dst: "/usr/share/nemo/actions/ziptide-compress-7z.nemo_action"
+    file_info:
+      mode: 0644
+  - src: "${NFPM_STAGE_DIR}/share/nemo/actions/ziptide-checksum.nemo_action"
+    dst: "/usr/share/nemo/actions/ziptide-checksum.nemo_action"
+    file_info:
+      mode: 0644
+
+  # Enterprise policy example, Hyprland/Thunar snippets & docs
+  - src: "${NFPM_STAGE_DIR}/share/doc/ziptide/policy.toml.example"
+    dst: "/usr/share/doc/ziptide/policy.toml.example"
+    file_info:
+      mode: 0644
+  - src: "${NFPM_STAGE_DIR}/share/doc/ziptide/hyprland-ziptide.conf"
+    dst: "/usr/share/doc/ziptide/hyprland-ziptide.conf"
+    file_info:
+      mode: 0644
+  - src: "${NFPM_STAGE_DIR}/share/doc/ziptide/ziptide-thunar-uca.xml"
+    dst: "/usr/share/doc/ziptide/ziptide-thunar-uca.xml"
+    file_info:
+      mode: 0644
+  - src: "${NFPM_STAGE_DIR}/License.md"
+    dst: "/usr/share/doc/ziptide/License.md"
+    file_info:
+      mode: 0644
+  - src: "${NFPM_STAGE_DIR}/Security.md"
+    dst: "/usr/share/doc/ziptide/Security.md"
+    file_info:
+      mode: 0644
+  - src: "${NFPM_STAGE_DIR}/ReadMe.md"
+    dst: "/usr/share/doc/ziptide/ReadMe.md"
+    file_info:
+      mode: 0644
+
+scripts:
+  postinstall: "packaging/linux/nfpm/postinstall.sh"
+  postremove: "packaging/linux/nfpm/postremove.sh"
+
+overrides:
+  deb:
+    depends:
+      - libc6
+      - libstdc++6
+      - libssl3t64 | libssl3
+    suggests:
+      - python3-nautilus
+      - libnotify-bin
+      - wl-clipboard | xclip
+  rpm:
+    depends:
+      - glibc
+      - libstdc++
+      - openssl-libs
+    compression: zstd

@@ -1,0 +1,8 @@
+[Nemo Action]
+Name=Ziptide: Compute SHA-256 Checksum
+Comment=Compute SHA-256 checksum via Ziptide and copy to clipboard
+Exec=ziptide-menu --checksum %F
+Icon-Name=document-encrypt
+Selection=notnone
+Extensions=nodirs;
+Quote=double

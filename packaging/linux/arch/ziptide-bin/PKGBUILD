@@ -1,0 +1,73 @@
+# Maintainer: BlueBlock <476010+BlueBlock@users.noreply.github.com>
+# Prebuilt binary PKGBUILD for Arch Linux & Omarchy (uses CI-attested GitHub release tarballs)
+# Run `updpkgsums` against a published GitHub release tag before uploading to AUR.
+
+pkgname=ziptide-bin
+pkgver=1.2.0
+pkgrel=1
+pkgdesc="Zero-telemetry, enterprise-hardened archive manager CLI and keyboard-first TUI (prebuilt binary)"
+arch=('x86_64' 'aarch64')
+url="https://github.com/BlueBlock/Ziptide"
+license=('MIT' 'LGPL-2.1-or-later' 'BSD-3-Clause')
+depends=('glibc' 'gcc-libs' 'openssl')
+provides=('ziptide')
+conflicts=('ziptide')
+optdepends=(
+  'walker: Omarchy/Wayland launcher support for ziptide-menu'
+  'fuzzel: Wayland launcher support for ziptide-menu'
+  'rofi: Rofi launcher support for ziptide-menu'
+  'fzf: Terminal fuzzy picker fallback for ziptide-menu'
+  'python-nautilus: Right-click Ziptide submenu in GNOME Files / Nautilus'
+  'libnotify: Desktop notifications for extract/compress/checksum actions'
+  'wl-clipboard: Copy SHA-256 checksums to Wayland clipboard'
+  'xclip: Copy SHA-256 checksums to X11 clipboard'
+)
+source_x86_64=("${url}/releases/download/v${pkgver}/ziptide-${pkgver}-linux-x86_64.tar.gz")
+source_aarch64=("${url}/releases/download/v${pkgver}/ziptide-${pkgver}-linux-aarch64.tar.gz")
+sha256sums_x86_64=('SKIP')
+sha256sums_aarch64=('SKIP')
+
+package() {
+  cd "ziptide-${pkgver}-linux-${CARCH}"
+
+  install -Dm0755 bin/ziptide "${pkgdir}/usr/bin/ziptide"
+  install -Dm0755 bin/ziptide-tui "${pkgdir}/usr/bin/ziptide-tui"
+  install -Dm0755 bin/ziptide-menu "${pkgdir}/usr/bin/ziptide-menu"
+
+  # Man page & shell completions
+  install -Dm0644 share/man/man1/ziptide.1 "${pkgdir}/usr/share/man/man1/ziptide.1"
+  install -Dm0644 share/bash-completion/completions/ziptide \
+    "${pkgdir}/usr/share/bash-completion/completions/ziptide"
+  install -Dm0644 share/zsh/site-functions/_ziptide \
+    "${pkgdir}/usr/share/zsh/site-functions/_ziptide"
+  install -Dm0644 share/fish/vendor_completions.d/ziptide.fish \
+    "${pkgdir}/usr/share/fish/vendor_completions.d/ziptide.fish"
+
+  # Freedesktop desktop entry & hicolor icons
+  install -Dm0644 share/applications/io.github.blueblock.ziptide.desktop \
+    "${pkgdir}/usr/share/applications/io.github.blueblock.ziptide.desktop"
+  for size in 48x48 128x128 256x256; do
+    install -Dm0644 "share/icons/hicolor/${size}/apps/ziptide.png" \
+      "${pkgdir}/usr/share/icons/hicolor/${size}/apps/ziptide.png"
+  done
+
+  # Omarchy / Hyprland & file-manager integrations
+  install -Dm0644 share/nautilus-python/extensions/ziptide-nautilus.py \
+    "${pkgdir}/usr/share/nautilus-python/extensions/ziptide-nautilus.py"
+  install -Dm0755 share/kio/servicemenus/ziptide-dolphin.desktop \
+    "${pkgdir}/usr/share/kio/servicemenus/ziptide-dolphin.desktop"
+  for action in share/nemo/actions/*.nemo_action; do
+    install -Dm0644 "${action}" "${pkgdir}/usr/share/nemo/actions/$(basename -- "${action}")"
+  done
+
+  # Policy example, Hyprland/Thunar snippets, license & docs
+  install -Dm0644 share/doc/ziptide/policy.toml.example \
+    "${pkgdir}/usr/share/doc/ziptide/policy.toml.example"
+  install -Dm0644 share/doc/ziptide/hyprland-ziptide.conf \
+    "${pkgdir}/usr/share/doc/ziptide/hyprland-ziptide.conf"
+  install -Dm0644 share/doc/ziptide/ziptide-thunar-uca.xml \
+    "${pkgdir}/usr/share/doc/ziptide/ziptide-thunar-uca.xml"
+  install -Dm0644 License.md "${pkgdir}/usr/share/licenses/${pkgname}/License.md"
+  install -Dm0644 Security.md "${pkgdir}/usr/share/doc/ziptide/Security.md"
+  install -Dm0644 ReadMe.md "${pkgdir}/usr/share/doc/ziptide/ReadMe.md"
+}

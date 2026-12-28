@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Ziptide Custom Actions for Thunar (XFCE)
+  Merge the <action> blocks below into ~/.config/Thunar/uca.xml inside <actions>...</actions>.
+-->
+<actions>
+  <action>
+    <icon>ziptide</icon>
+    <name>Ziptide: Browse in TUI</name>
+    <unique-id>ziptide-browse-tui-1</unique-id>
+    <command>ziptide-menu --browse %f</command>
+    <description>Inspect archive in Ziptide terminal browser</description>
+    <patterns>*.7z;*.zip;*.rar;*.tar;*.tar.gz;*.tgz;*.tar.xz;*.txz;*.tar.bz2;*.tbz2;*.tar.zst;*.tzst;*.tar.lz4;*.zst;*.lz4;*.iso;*.cab;*.wim;*.deb;*.rpm;*.cbz;*.cbr</patterns>
+    <other-files/>
+  </action>
+  <action>
+    <icon>archive-extract</icon>
+    <name>Ziptide: Extract Here (Smart)</name>
+    <unique-id>ziptide-extract-smart-1</unique-id>
+    <command>ziptide-menu --smart-extract %F</command>
+    <description>Smart single-root extraction via Ziptide</description>
+    <patterns>*.7z;*.zip;*.rar;*.tar;*.tar.gz;*.tgz;*.tar.xz;*.txz;*.tar.bz2;*.tbz2;*.tar.zst;*.tzst;*.tar.lz4;*.zst;*.lz4;*.iso;*.cab;*.wim;*.deb;*.rpm;*.cbz;*.cbr</patterns>
+    <other-files/>
+  </action>
+  <action>
+    <icon>archive-insert</icon>
+    <name>Ziptide: Compress to .tar.zst</name>
+    <unique-id>ziptide-compress-tar-zst-1</unique-id>
+    <command>ziptide-menu --compress tar.zst %F</command>
+    <description>Create a fast Zstandard tar archive via Ziptide</description>
+    <patterns>*</patterns>
+    <directories/>
+    <audio-files/>
+    <image-files/>
+    <other-files/>
+    <text-files/>
+    <video-files/>
+  </action>
+  <action>
+    <icon>archive-insert</icon>
+    <name>Ziptide: Compress to .7z</name>
+    <unique-id>ziptide-compress-7z-1</unique-id>
+    <command>ziptide-menu --compress 7z %F</command>
+    <description>Create a high-ratio 7-Zip archive via Ziptide</description>
+    <patterns>*</patterns>
+    <directories/>
+    <audio-files/>
+    <image-files/>
+    <other-files/>
+    <text-files/>
+    <video-files/>
+  </action>
+  <action>
+    <icon>document-encrypt</icon>
+    <name>Ziptide: Compute SHA-256 Checksum</name>
+    <unique-id>ziptide-checksum-sha256-1</unique-id>
+    <command>ziptide-menu --checksum %F</command>
+    <description>Compute SHA-256 checksum and copy to clipboard</description>
+    <patterns>*</patterns>
+    <audio-files/>
+    <image-files/>
+    <other-files/>
+    <text-files/>
+    <video-files/>
+  </action>
+</actions>

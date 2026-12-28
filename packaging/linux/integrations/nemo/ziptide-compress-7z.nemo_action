@@ -1,0 +1,8 @@
+[Nemo Action]
+Name=Ziptide: Compress to .7z
+Comment=Create a high-ratio 7-Zip archive
+Exec=ziptide-menu --compress 7z %F
+Icon-Name=archive-insert
+Selection=notnone
+Extensions=any;
+Quote=double

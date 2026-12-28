@@ -80,6 +80,9 @@ See [Documents/EnterpriseDeployment.md](Documents/EnterpriseDeployment.md) for c
   - Linux reads `/etc/ziptide/policy.toml` (must be root-owned and not group/world-writable; fails closed on malformed syntax or unsafe permissions; see [packaging/linux/policy.toml.example](packaging/linux/policy.toml.example)), enforces `PR_SET_MDWE` + `PR_SET_NO_NEW_PRIVS` + seccomp-bpf child-process blocking, and propagates `user.xdg.origin.url` / `user.xdg.referrer.url` xattrs onto extracted files.
   - macOS reads MDM Managed Preferences (`io.github.blueblock.ziptide`), falls back to `/etc/ziptide/policy.toml`, and propagates `com.apple.quarantine` xattrs onto extracted files.
   - `ziptide-tui` inherits terminal ANSI 16-color palettes (Omarchy themes apply automatically), enforces 256 KiB ANSI-sanitized in-memory previews, inspects archives for Zip-Slip/symlink/BiDi/double-extension/zip-bomb risks before extraction, and delegates every operation to the local `ziptide`/`ZiptideC.exe` engine so all enterprise policies stay enforced.
+- **Linux Native Packages & Desktop Integrations ([packaging/linux/README.md](packaging/linux/README.md)):**
+  - **Debian / Ubuntu (`.deb`) & Fedora / RHEL (`.rpm`):** Built in CI for `x86_64` and `aarch64` via `nfpm`, bundling `ziptide`, `ziptide-tui`, `ziptide-menu`, man page, bash/zsh/fish completions, Freedesktop `.desktop`/MIME + hicolor icons, and Nautilus/Dolphin/Nemo right-click integrations.
+  - **Arch Linux / Omarchy:** Source (`packaging/linux/arch/ziptide/PKGBUILD`) and prebuilt (`packaging/linux/arch/ziptide-bin/PKGBUILD`) AUR recipes, plus `ziptide-menu` (`walker`/`fuzzel`/`rofi`/`wofi`/`fzf`) and `hyprland-ziptide.conf` floating window rules.
 
 ## System Requirements
 - **Windows:** Windows 10 version 2004 (Build 19041) or later, Windows 11, or Windows Server 2022/2025 (`x64` or `arm64`)

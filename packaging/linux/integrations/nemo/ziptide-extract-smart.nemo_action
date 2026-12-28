@@ -1,0 +1,8 @@
+[Nemo Action]
+Name=Ziptide: Extract Here (Smart)
+Comment=Auto-detect single root folder to keep directories tidy
+Exec=ziptide-menu --smart-extract %F
+Icon-Name=archive-extract
+Selection=notnone
+Extensions=7z;zip;rar;tar;gz;tgz;xz;txz;bz2;tbz2;zst;zstd;tzst;lz4;iso;cab;wim;deb;rpm;cbz;cbr;
+Quote=double

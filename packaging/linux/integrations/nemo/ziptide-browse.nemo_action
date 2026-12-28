@@ -1,0 +1,8 @@
+[Nemo Action]
+Name=Ziptide: Browse in TUI
+Comment=Inspect archive in Ziptide terminal browser
+Exec=ziptide-menu --browse %F
+Icon-Name=ziptide
+Selection=s
+Extensions=7z;zip;rar;tar;gz;tgz;xz;txz;bz2;tbz2;zst;zstd;tzst;lz4;iso;cab;wim;deb;rpm;cbz;cbr;
+Quote=double

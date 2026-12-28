@@ -25,8 +25,14 @@ jobs:
         include:
           - runner: ubuntu-latest
             arch: x86_64
+            nfpm_arch: amd64
+            nfpm_asset_arch: x86_64
+            nfpm_sha256: 494554fc9105c0bcea5c5e8e6cb9b4ac155ff5b22f27501c9e9e8d8803ca1c15
           - runner: ubuntu-24.04-arm
             arch: aarch64
+            nfpm_arch: arm64
+            nfpm_asset_arch: arm64
+            nfpm_sha256: c8fbda66464c76d0dff238ac6edbca5d818c14b333a10611f7dd9a492b7cefde
     steps:
       - name: Checkout repository
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -40,7 +46,7 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
-            cmake ninja-build g++ pkg-config libssl-dev
+            cmake ninja-build g++ pkg-config libssl-dev desktop-file-utils rpm
 
       - name: Configure & Build POSIX CLI (Release)
         run: |
@@ -52,6 +58,9 @@ jobs:
 
       - name: Run POSIX E2E, Policy, xattr & Zero-Network Audit Suite
         run: bash posix/tests/run_posix_tests.sh build/ziptide
+
+      - name: Run Linux Desktop Integration & ziptide-menu E2E Suite
+        run: bash packaging/linux/tests/test_linux_integrations.sh build/ziptide
 
       - name: Build, Lint & Test Ziptide TUI (ziptide-tui)
         env:
@@ -68,26 +77,90 @@ jobs:
           cd ..
           bash posix/tests/audit_zero_network.sh --allow-unix-ipc tui/target/release/ziptide-tui
 
-      - name: Package Release Tarball (CLI + TUI)
+      - name: Package Release Tarball, .deb & .rpm (CLI + TUI + Desktop Integrations)
         env:
           TARGET_ARCH: ${{ matrix.arch }}
+          NFPM_ARCH: ${{ matrix.nfpm_arch }}
+          NFPM_ASSET_ARCH: ${{ matrix.nfpm_asset_arch }}
+          NFPM_SHA256: ${{ matrix.nfpm_sha256 }}
+          NFPM_VERSION: "2.49.2"
         run: |
           set -euo pipefail
           VER="$(build/ziptide --version | awk '{print $2}')"
           PKG="ziptide-${VER}-linux-${TARGET_ARCH}"
-          mkdir -p "dist/${PKG}"
-          cmake --install build --prefix "dist/${PKG}"
-          install -m 0755 tui/target/release/ziptide-tui "dist/${PKG}/bin/ziptide-tui"
-          strip --strip-unneeded "dist/${PKG}/bin/ziptide"
+          STAGE="dist/${PKG}"
+          mkdir -p "${STAGE}"
+          cmake --install build --prefix "${STAGE}"
+          install -Dm0755 tui/target/release/ziptide-tui "${STAGE}/bin/ziptide-tui"
+          install -Dm0755 packaging/linux/integrations/ziptide-menu "${STAGE}/bin/ziptide-menu"
+          strip --strip-unneeded "${STAGE}/bin/ziptide"
+
+          # Desktop entry, hicolor icons, and file-manager integrations
+          install -Dm0644 packaging/linux/desktop/io.github.blueblock.ziptide.desktop \
+            "${STAGE}/share/applications/io.github.blueblock.ziptide.desktop"
+          install -Dm0644 Assets/PackageAssets/Square44x44Logo.targetsize-48_altform-unplated.png \
+            "${STAGE}/share/icons/hicolor/48x48/apps/ziptide.png"
+          install -Dm0644 Assets/Ziptide.png \
+            "${STAGE}/share/icons/hicolor/128x128/apps/ziptide.png"
+          install -Dm0644 Assets/PackageAssets/Square44x44Logo.targetsize-256_altform-unplated.png \
+            "${STAGE}/share/icons/hicolor/256x256/apps/ziptide.png"
+          install -Dm0644 packaging/linux/integrations/nautilus/ziptide-nautilus.py \
+            "${STAGE}/share/nautilus-python/extensions/ziptide-nautilus.py"
+          install -Dm0755 packaging/linux/integrations/dolphin/ziptide-dolphin.desktop \
+            "${STAGE}/share/kio/servicemenus/ziptide-dolphin.desktop"
+          for action in packaging/linux/integrations/nemo/*.nemo_action; do
+            install -Dm0644 "${action}" "${STAGE}/share/nemo/actions/$(basename -- "${action}")"
+          done
+          install -Dm0644 packaging/linux/integrations/hyprland-ziptide.conf \
+            "${STAGE}/share/doc/ziptide/hyprland-ziptide.conf"
+          install -Dm0644 packaging/linux/integrations/thunar/ziptide-thunar-uca.xml \
+            "${STAGE}/share/doc/ziptide/ziptide-thunar-uca.xml"
+          install -Dm0755 packaging/linux/integrations/install-user-integrations.sh \
+            "${STAGE}/share/doc/ziptide/install-user-integrations.sh"
+
           # Verify zero-network & ELF hardening on both shipped binaries
-          bash posix/tests/audit_zero_network.sh "dist/${PKG}/bin/ziptide"
-          bash posix/tests/audit_zero_network.sh --allow-unix-ipc "dist/${PKG}/bin/ziptide-tui"
+          bash posix/tests/audit_zero_network.sh "${STAGE}/bin/ziptide"
+          bash posix/tests/audit_zero_network.sh --allow-unix-ipc "${STAGE}/bin/ziptide-tui"
           # Verify seamless `ziptide browse` handoff to sibling `ziptide-tui`
-          "dist/${PKG}/bin/ziptide" browse --version | grep -q '^ziptide-tui '
-          cp License.md ReadMe.md Security.md "dist/${PKG}/"
+          "${STAGE}/bin/ziptide" browse --version | grep -q '^ziptide-tui '
+          cp License.md ReadMe.md Security.md "${STAGE}/"
+
           mkdir -p release-assets
           tar -C dist -czf "release-assets/${PKG}.tar.gz" "${PKG}"
-          (cd release-assets && sha256sum "${PKG}.tar.gz" > "${PKG}.tar.gz.sha256")
+
+          # Fetch SHA-256-pinned nFPM and build reproducible .deb and .rpm packages
+          NFPM_DIR="$(mktemp -d)"
+          NFPM_TAR="nfpm_${NFPM_VERSION}_Linux_${NFPM_ASSET_ARCH}.tar.gz"
+          curl -fsSL \
+            "https://github.com/goreleaser/nfpm/releases/download/v${NFPM_VERSION}/${NFPM_TAR}" \
+            -o "${NFPM_DIR}/${NFPM_TAR}"
+          printf '%s  %s\n' "${NFPM_SHA256}" "${NFPM_DIR}/${NFPM_TAR}" | sha256sum -c -
+          tar -C "${NFPM_DIR}" -xzf "${NFPM_DIR}/${NFPM_TAR}" nfpm
+          chmod +x "${NFPM_DIR}/nfpm"
+
+          DEB_FILE="release-assets/ziptide_${VER}_linux_${NFPM_ARCH}.deb"
+          RPM_FILE="release-assets/ziptide-${VER}-1.${TARGET_ARCH}.rpm"
+          ZIPTIDE_VERSION="${VER}" NFPM_STAGE_DIR="${STAGE}" \
+            "${NFPM_DIR}/nfpm" pkg --config packaging/linux/nfpm/nfpm.yaml --packager deb --target "${DEB_FILE}"
+          ZIPTIDE_VERSION="${VER}" NFPM_STAGE_DIR="${STAGE}" \
+            "${NFPM_DIR}/nfpm" pkg --config packaging/linux/nfpm/nfpm.yaml --packager rpm --target "${RPM_FILE}"
+          rm -rf "${NFPM_DIR}"
+
+          # Inspect generated .deb and .rpm packages
+          dpkg-deb -I "${DEB_FILE}"
+          dpkg-deb -c "${DEB_FILE}" | grep -q '/usr/bin/ziptide-tui'
+          dpkg-deb -c "${DEB_FILE}" | grep -q '/usr/bin/ziptide-menu'
+          dpkg-deb -c "${DEB_FILE}" | grep -q '/usr/share/applications/io.github.blueblock.ziptide.desktop'
+          rpm -qip "${RPM_FILE}"
+          rpm -qlp "${RPM_FILE}" | grep -q '/usr/bin/ziptide-tui'
+          rpm -qlp "${RPM_FILE}" | grep -q '/usr/share/kio/servicemenus/ziptide-dolphin.desktop'
+
+          (
+            cd release-assets
+            sha256sum "${PKG}.tar.gz" > "${PKG}.tar.gz.sha256"
+            sha256sum "$(basename -- "${DEB_FILE}")" > "$(basename -- "${DEB_FILE}").sha256"
+            sha256sum "$(basename -- "${RPM_FILE}")" > "$(basename -- "${RPM_FILE}").sha256"
+          )
           ls -lh release-assets
 
       - name: Upload Linux Artifact
@@ -289,4 +362,4 @@ jobs:
       - name: Attest Build Provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: 'cross-platform-assets/*.{tar.gz,zip}'
+          subject-path: 'cross-platform-assets/*.{tar.gz,zip,deb,rpm}'

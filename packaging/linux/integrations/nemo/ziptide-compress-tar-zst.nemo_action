@@ -1,0 +1,8 @@
+[Nemo Action]
+Name=Ziptide: Compress to .tar.zst
+Comment=Create a fast Zstandard tar archive
+Exec=ziptide-menu --compress tar.zst %F
+Icon-Name=archive-insert
+Selection=notnone
+Extensions=any;
+Quote=double

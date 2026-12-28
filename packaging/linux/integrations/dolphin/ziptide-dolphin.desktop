@@ -1,0 +1,52 @@
+[Desktop Entry]
+Type=Service
+X-KDE-ServiceTypes=KonqPopupMenu/Plugin
+MimeType=all/all;
+Actions=ziptide-browse;ziptide-extract-smart;ziptide-extract-folder;ziptide-extract-here;ziptide-compress-tar-zst;ziptide-compress-7z;ziptide-compress-zip;ziptide-test;ziptide-checksum;
+X-KDE-Submenu=Ziptide
+Icon=ziptide
+
+[Desktop Action ziptide-browse]
+Name=Browse in Ziptide TUI
+Icon=ziptide
+Exec=ziptide-menu --browse %f
+
+[Desktop Action ziptide-extract-smart]
+Name=Extract Here (Smart)
+Icon=archive-extract
+Exec=ziptide-menu --smart-extract %F
+
+[Desktop Action ziptide-extract-folder]
+Name=Extract to Folder
+Icon=archive-extract
+Exec=ziptide-menu --extract-to-folder %F
+
+[Desktop Action ziptide-extract-here]
+Name=Extract Here
+Icon=archive-extract
+Exec=ziptide-menu --extract-here %F
+
+[Desktop Action ziptide-compress-tar-zst]
+Name=Compress to .tar.zst
+Icon=archive-insert
+Exec=ziptide-menu --compress tar.zst %F
+
+[Desktop Action ziptide-compress-7z]
+Name=Compress to .7z
+Icon=archive-insert
+Exec=ziptide-menu --compress 7z %F
+
+[Desktop Action ziptide-compress-zip]
+Name=Compress to .zip
+Icon=archive-insert
+Exec=ziptide-menu --compress zip %F
+
+[Desktop Action ziptide-test]
+Name=Test Archive Integrity
+Icon=dialog-ok
+Exec=ziptide-menu --test %F
+
+[Desktop Action ziptide-checksum]
+Name=Compute SHA-256 Checksum
+Icon=document-encrypt
+Exec=ziptide-menu --checksum %F

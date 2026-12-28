@@ -1,0 +1,501 @@
+#!/usr/bin/env bash
+# ziptide-menu — Zero-network Omarchy / Hyprland / Linux desktop integration helper
+#
+# Drives the local `ziptide` engine and `ziptide-tui` strictly via argv arrays
+# (zero shell eval, zero network, full /etc/ziptide/policy.toml enforcement).
+#
+# Usage:
+#   ziptide-menu <path...>                       Interactive menu (walker/fuzzel/rofi/wofi/fzf)
+#   ziptide-menu --browse [archive]              Open archive in terminal with class=ziptide-tui
+#   ziptide-menu --smart-extract <archive...>    Single-root-aware extraction (incl. .tar.*)
+#   ziptide-menu --extract-here <archive...>     Extract directly into archive's directory
+#   ziptide-menu --extract-to-folder <archive..> Always extract into <archive-stem>/
+#   ziptide-menu --compress <fmt> <path...>      Compress to tar.zst | 7z | zip
+#   ziptide-menu --test <archive...>             Verify archive integrity
+#   ziptide-menu --checksum <path...>            Compute SHA-256 checksum (copies to clipboard)
+
+set -euo pipefail
+
+ZIPTIDE_BIN="${ZIPTIDE_BIN:-$(command -v ziptide || true)}"
+if [[ -z "${ZIPTIDE_BIN}" ]]; then
+    SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+    if [[ -x "${SCRIPT_DIR}/ziptide" ]]; then
+        ZIPTIDE_BIN="${SCRIPT_DIR}/ziptide"
+    else
+        printf 'ziptide-menu: ziptide binary not found on PATH\n' >&2
+        exit 127
+    fi
+fi
+
+notify_user() {
+    local title="$1"
+    local body="$2"
+    local urgency="${3:-normal}"
+    if command -v notify-send >/dev/null 2>&1 && [[ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]]; then
+        notify-send --app-name="Ziptide" --icon="ziptide" --urgency="${urgency}" -- "${title}" "${body}" || true
+    fi
+}
+
+copy_clipboard() {
+    local text="$1"
+    if [[ -n "${WAYLAND_DISPLAY:-}" ]] && command -v wl-copy >/dev/null 2>&1; then
+        printf '%s' "${text}" | wl-copy || true
+        return 0
+    elif [[ -n "${DISPLAY:-}" ]] && command -v xclip >/dev/null 2>&1; then
+        printf '%s' "${text}" | xclip -selection clipboard || true
+        return 0
+    elif [[ -n "${DISPLAY:-}" ]] && command -v xsel >/dev/null 2>&1; then
+        printf '%s' "${text}" | xsel --clipboard --input || true
+        return 0
+    fi
+    return 1
+}
+
+# Prefix leading-dash relative names so 7-Zip never treats a filename as a switch
+safe_arg_path() {
+    local p="$1"
+    if [[ "${p}" == -* ]]; then
+        printf './%s' "${p}"
+    else
+        printf '%s' "${p}"
+    fi
+}
+
+is_compound_tar() {
+    local lower
+    lower="$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')"
+    case "${lower}" in
+        *.tar.zst|*.tar.zstd|*.tzst|*.tar.gz|*.tgz|*.tar.xz|*.txz|*.tar.bz2|*.tbz2|*.tbz|*.tar.lz4|*.tar.lz|*.tar.lzma|*.tlz|*.tar.br)
+            return 0
+            ;;
+        *)
+            return 1
+            ;;
+    esac
+}
+
+is_archive_name() {
+    local lower
+    lower="$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')"
+    if is_compound_tar "${lower}"; then
+        return 0
+    fi
+    case "${lower}" in
+        *.7z|*.zip|*.rar|*.tar|*.gz|*.bz2|*.xz|*.zst|*.zstd|*.lz4|*.lz|*.lzma|*.br|*.iso|*.cab|*.wim|*.deb|*.rpm|*.cbz|*.cbr|*.cpio|*.squashfs|*.jar|*.arj|*.lha|*.lzh|*.xar)
+            return 0
+            ;;
+        *)
+            return 1
+            ;;
+    esac
+}
+
+strip_archive_stem() {
+    local base
+    base="$(basename -- "$1")"
+    local lower
+    lower="$(printf '%s' "${base}" | tr '[:upper:]' '[:lower:]')"
+    local ext=""
+    for candidate in .tar.zstd .tar.zst .tar.gz .tar.xz .tar.bz2 .tar.lz4 .tar.lzma .tar.lz .tar.br .tzst .tgz .txz .tbz2 .tbz .tlz; do
+        if [[ "${lower}" == *"${candidate}" ]]; then
+            ext="${candidate}"
+            break
+        fi
+    done
+    if [[ -n "${ext}" ]]; then
+        printf '%s' "${base:0:${#base}-${#ext}}"
+        return 0
+    fi
+    if [[ "${base}" == *.* && "${base}" != .* ]]; then
+        printf '%s' "${base%.*}"
+    else
+        printf '%s-extracted' "${base}"
+    fi
+}
+
+unique_path() {
+    local dir="$1"
+    local stem="$2"
+    local suffix="$3"
+    local candidate="${dir}/${stem}${suffix}"
+    if [[ ! -e "${candidate}" ]]; then
+        printf '%s' "${candidate}"
+        return 0
+    fi
+    local idx=2
+    while [[ -e "${dir}/${stem}-${idx}${suffix}" ]]; do
+        idx=$((idx + 1))
+    done
+    printf '%s' "${dir}/${stem}-${idx}${suffix}"
+}
+
+# Inspect `l -slt` output on stdin and echo "single" if all entries share one
+# safe top-level component (either a single root folder or a single file), else "multi".
+classify_slt_layout() {
+    awk '
+        BEGIN { in_entries = 0; count = 0; unique = 0; unsafe = 0; first = ""; }
+        /^----------/ { in_entries = 1; next; }
+        !in_entries { next; }
+        /^Path = / {
+            p = substr($0, 8);
+            gsub(/\\/, "/", p);
+            sub(/^\.\//, "", p);
+            if (p == "" || p == ".") next;
+            if (substr(p, 1, 1) == "/" || p ~ /(^|\/)\.\.(\/|$)/) {
+                unsafe = 1;
+                next;
+            }
+            n = split(p, parts, "/");
+            top = parts[1];
+            if (top == "") next;
+            count++;
+            if (!(top in seen)) {
+                seen[top] = 1;
+                unique++;
+                first = top;
+            }
+        }
+        END {
+            if (unsafe || count == 0 || unique != 1) {
+                print "multi";
+            } else {
+                print "single";
+            }
+        }
+    '
+}
+
+extract_one() {
+    local mode="$1" # smart | here | folder
+    local raw_archive="$2"
+    local archive
+    archive="$(realpath -- "${raw_archive}")"
+    local parent_dir
+    parent_dir="$(dirname -- "${archive}")"
+    local stem
+    stem="$(strip_archive_stem "${archive}")"
+
+    local dest_dir="${parent_dir}"
+    if [[ "${mode}" == "folder" ]]; then
+        dest_dir="$(unique_path "${parent_dir}" "${stem}" "")"
+    elif [[ "${mode}" == "smart" ]]; then
+        local layout="multi"
+        if is_compound_tar "${archive}"; then
+            layout="$("${ZIPTIDE_BIN}" x -so -bd -- "$(safe_arg_path "${archive}")" 2>/dev/null \
+                | "${ZIPTIDE_BIN}" l -slt -ttar -si -bd 2>/dev/null \
+                | classify_slt_layout || printf 'multi')"
+        else
+            layout="$("${ZIPTIDE_BIN}" l -slt -bd -- "$(safe_arg_path "${archive}")" 2>/dev/null \
+                | classify_slt_layout || printf 'multi')"
+        fi
+        if [[ "${layout}" != "single" ]]; then
+            dest_dir="$(unique_path "${parent_dir}" "${stem}" "")"
+        fi
+    fi
+
+    mkdir -p -- "${dest_dir}"
+
+    if is_compound_tar "${archive}"; then
+        "${ZIPTIDE_BIN}" x -so -bd -- "$(safe_arg_path "${archive}")" \
+            | "${ZIPTIDE_BIN}" x -ttar -si -bd -y "-o${dest_dir}"
+    else
+        "${ZIPTIDE_BIN}" x -bd -y "-o${dest_dir}" -- "$(safe_arg_path "${archive}")"
+    fi
+
+    printf 'Extracted %s -> %s\n' "$(basename -- "${archive}")" "${dest_dir}"
+    notify_user "Ziptide: Extracted" "$(basename -- "${archive}") -> ${dest_dir}"
+}
+
+compress_paths() {
+    local fmt="$1"
+    shift
+    if [[ $# -eq 0 ]]; then
+        printf 'ziptide-menu: --compress requires at least one input path\n' >&2
+        exit 2
+    fi
+
+    local first_abs
+    first_abs="$(realpath -- "$1")"
+    local base_dir
+    base_dir="$(dirname -- "${first_abs}")"
+
+    local stem
+    if [[ $# -eq 1 ]]; then
+        stem="$(basename -- "${first_abs}")"
+    else
+        stem="$(basename -- "${base_dir}")"
+        [[ -z "${stem}" || "${stem}" == "/" ]] && stem="archive"
+    fi
+
+    local ext
+    case "${fmt}" in
+        tar.zst|tzst) ext=".tar.zst"; fmt="tar.zst" ;;
+        7z)           ext=".7z" ;;
+        zip)          ext=".zip" ;;
+        *)
+            printf 'ziptide-menu: unsupported format %q (expected tar.zst, 7z, or zip)\n' "${fmt}" >&2
+            exit 2
+            ;;
+    esac
+
+    local out_archive
+    out_archive="$(unique_path "${base_dir}" "${stem}" "${ext}")"
+
+    local -a rel_inputs=()
+    local item abs_item item_dir item_base
+    for item in "$@"; do
+        abs_item="$(realpath -- "${item}")"
+        item_dir="$(dirname -- "${abs_item}")"
+        item_base="$(basename -- "${abs_item}")"
+        if [[ "${item_dir}" == "${base_dir}" ]]; then
+            rel_inputs+=("$(safe_arg_path "${item_base}")")
+        else
+            rel_inputs+=("$(safe_arg_path "${abs_item}")")
+        fi
+    done
+
+    if [[ "${fmt}" == "tar.zst" ]]; then
+        (
+            cd -- "${base_dir}"
+            "${ZIPTIDE_BIN}" a -ttar -so -bd -- archive.tar "${rel_inputs[@]}" \
+                | "${ZIPTIDE_BIN}" a -tzstd -si -bd -y -- "$(safe_arg_path "${out_archive}")"
+        )
+    else
+        (
+            cd -- "${base_dir}"
+            "${ZIPTIDE_BIN}" a "-t${fmt}" -bd -y -- "$(safe_arg_path "${out_archive}")" "${rel_inputs[@]}"
+        )
+    fi
+
+    printf 'Created %s\n' "${out_archive}"
+    notify_user "Ziptide: Archive Created" "$(basename -- "${out_archive}")"
+}
+
+test_archives() {
+    local archive
+    for archive in "$@"; do
+        if "${ZIPTIDE_BIN}" t -bd -y -- "$(safe_arg_path "${archive}")"; then
+            printf 'OK: %s\n' "${archive}"
+            notify_user "Ziptide: Integrity OK" "$(basename -- "${archive}") passed integrity test"
+        else
+            notify_user "Ziptide: Integrity Failed" "$(basename -- "${archive}") failed integrity test" "critical"
+            return 1
+        fi
+    done
+}
+
+checksum_paths() {
+    local target out digest summary=""
+    for target in "$@"; do
+        out="$("${ZIPTIDE_BIN}" h -bd -scrcSHA256 -- "$(safe_arg_path "${target}")")"
+        digest="$(printf '%s\n' "${out}" | awk '
+            toupper($0) ~ /^SHA256 FOR DATA:/ { print $NF; found = 1; exit }
+            END { if (!found) exit 1 }
+        ' || true)"
+        if [[ -n "${digest}" ]]; then
+            local line="${digest}  $(basename -- "${target}")"
+            printf '%s\n' "${line}"
+            summary+="${line}"$'\n'
+        else
+            printf '%s\n' "${out}"
+        fi
+    done
+
+    if [[ -n "${summary}" ]]; then
+        local trimmed="${summary%$'\n'}"
+        if copy_clipboard "${trimmed}"; then
+            notify_user "Ziptide: SHA-256 Copied" "${trimmed}"
+        else
+            notify_user "Ziptide: SHA-256" "${trimmed}"
+        fi
+    fi
+}
+
+launch_terminal_browse() {
+    local -a cmd=("${ZIPTIDE_BIN}" browse)
+    if [[ $# -gt 0 && -n "$1" ]]; then
+        cmd+=("$(realpath -- "$1")")
+    fi
+
+    # If already inside an interactive terminal and not explicitly detached, run directly
+    if [[ -t 0 && -t 1 && "${ZIPTIDE_FORCE_NEW_TERMINAL:-0}" != "1" ]]; then
+        exec "${cmd[@]}"
+    fi
+
+    # Prefer Omarchy / Hyprland terminal launchers with ziptide-tui window class
+    if [[ -n "${TERMINAL:-}" ]] && command -v "${TERMINAL}" >/dev/null 2>&1; then
+        case "$(basename -- "${TERMINAL}")" in
+            ghostty)       exec "${TERMINAL}" --class=ziptide-tui -e "${cmd[@]}" ;;
+            alacritty)     exec "${TERMINAL}" --class ziptide-tui -e "${cmd[@]}" ;;
+            kitty)         exec "${TERMINAL}" --class ziptide-tui "${cmd[@]}" ;;
+            foot|footclient) exec "${TERMINAL}" --app-id=ziptide-tui "${cmd[@]}" ;;
+            wezterm)       exec "${TERMINAL}" start --class ziptide-tui -- "${cmd[@]}" ;;
+            *)             exec "${TERMINAL}" -e "${cmd[@]}" ;;
+        esac
+    fi
+
+    if command -v ghostty >/dev/null 2>&1; then
+        exec ghostty --class=ziptide-tui -e "${cmd[@]}"
+    elif command -v alacritty >/dev/null 2>&1; then
+        exec alacritty --class ziptide-tui -e "${cmd[@]}"
+    elif command -v kitty >/dev/null 2>&1; then
+        exec kitty --class ziptide-tui "${cmd[@]}"
+    elif command -v foot >/dev/null 2>&1; then
+        exec foot --app-id=ziptide-tui "${cmd[@]}"
+    elif command -v wezterm >/dev/null 2>&1; then
+        exec wezterm start --class ziptide-tui -- "${cmd[@]}"
+    elif command -v xdg-terminal-exec >/dev/null 2>&1; then
+        exec xdg-terminal-exec "${cmd[@]}"
+    elif command -v konsole >/dev/null 2>&1; then
+        exec konsole -e "${cmd[@]}"
+    elif command -v gnome-terminal >/dev/null 2>&1; then
+        exec gnome-terminal -- "${cmd[@]}"
+    elif command -v xfce4-terminal >/dev/null 2>&1; then
+        exec xfce4-terminal -x "${cmd[@]}"
+    elif command -v xterm >/dev/null 2>&1; then
+        exec xterm -class ziptide-tui -e "${cmd[@]}"
+    else
+        printf 'ziptide-menu: no supported terminal emulator found\n' >&2
+        exit 1
+    fi
+}
+
+pick_menu_choice() {
+    local prompt="$1"
+    local launcher="${ZIPTIDE_MENU_LAUNCHER:-}"
+
+    if [[ -z "${launcher}" ]]; then
+        if [[ -n "${WAYLAND_DISPLAY:-}" ]] && command -v walker >/dev/null 2>&1; then
+            launcher="walker"
+        elif [[ -n "${WAYLAND_DISPLAY:-}" ]] && command -v fuzzel >/dev/null 2>&1; then
+            launcher="fuzzel"
+        elif command -v rofi >/dev/null 2>&1 && [[ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]]; then
+            launcher="rofi"
+        elif [[ -n "${WAYLAND_DISPLAY:-}" ]] && command -v wofi >/dev/null 2>&1; then
+            launcher="wofi"
+        elif command -v fzf >/dev/null 2>&1; then
+            launcher="fzf"
+        else
+            printf 'ziptide-menu: no launcher found (install walker, fuzzel, rofi, wofi, or fzf)\n' >&2
+            return 1
+        fi
+    fi
+
+    case "${launcher}" in
+        walker) walker --dmenu --placeholder "${prompt}" ;;
+        fuzzel) fuzzel --dmenu --prompt "${prompt}: " ;;
+        rofi)   rofi -dmenu -i -p "${prompt}" ;;
+        wofi)   wofi --dmenu --prompt "${prompt}" ;;
+        fzf)    fzf --prompt "${prompt}> " --height=40% --reverse ;;
+        *)
+            printf 'ziptide-menu: unknown launcher %q\n' "${launcher}" >&2
+            return 1
+            ;;
+    esac
+}
+
+run_interactive_menu() {
+    if [[ $# -eq 0 ]]; then
+        launch_terminal_browse
+    fi
+
+    local -a options=()
+    if [[ $# -eq 1 && -f "$1" ]] && is_archive_name "$1"; then
+        options+=(
+            "Browse in Ziptide TUI"
+            "Extract Here (Smart)"
+            "Extract to Folder"
+            "Extract Here"
+            "Test Archive Integrity"
+        )
+    fi
+
+    options+=(
+        "Compress to .tar.zst"
+        "Compress to .7z"
+        "Compress to .zip"
+        "Compute SHA-256 Checksum"
+    )
+
+    local prompt="Ziptide"
+    if [[ $# -eq 1 ]]; then
+        prompt="Ziptide: $(basename -- "$1")"
+    else
+        prompt="Ziptide ($# items)"
+    fi
+
+    local choice
+    choice="$(printf '%s\n' "${options[@]}" | pick_menu_choice "${prompt}")" || exit 0
+    [[ -z "${choice}" ]] && exit 0
+
+    case "${choice}" in
+        "Browse in Ziptide TUI")    ZIPTIDE_FORCE_NEW_TERMINAL=1 launch_terminal_browse "$1" ;;
+        "Extract Here (Smart)")     extract_one smart "$1" ;;
+        "Extract to Folder")        extract_one folder "$1" ;;
+        "Extract Here")             extract_one here "$1" ;;
+        "Test Archive Integrity")   test_archives "$1" ;;
+        "Compress to .tar.zst")     compress_paths tar.zst "$@" ;;
+        "Compress to .7z")          compress_paths 7z "$@" ;;
+        "Compress to .zip")         compress_paths zip "$@" ;;
+        "Compute SHA-256 Checksum") checksum_paths "$@" ;;
+        *)                          exit 0 ;;
+    esac
+}
+
+usage() {
+    cat <<'EOF'
+Usage:
+  ziptide-menu <path...>                       Interactive menu (walker/fuzzel/rofi/wofi/fzf)
+  ziptide-menu --browse [archive]              Open archive in terminal (class=ziptide-tui)
+  ziptide-menu --smart-extract <archive...>    Smart single-root extraction (handles .tar.*)
+  ziptide-menu --extract-here <archive...>     Extract directly into archive parent directory
+  ziptide-menu --extract-to-folder <archive..> Always extract into <archive-stem>/
+  ziptide-menu --compress <fmt> <path...>      Compress to tar.zst, 7z, or zip
+  ziptide-menu --test <archive...>             Test archive integrity
+  ziptide-menu --checksum <path...>            Compute SHA-256 checksum
+  ziptide-menu --help                          Show this help message
+EOF
+}
+
+case "${1:-}" in
+    -h|--help)
+        usage
+        ;;
+    --browse)
+        shift
+        ZIPTIDE_FORCE_NEW_TERMINAL="${ZIPTIDE_FORCE_NEW_TERMINAL:-1}" launch_terminal_browse "${1:-}"
+        ;;
+    --smart-extract)
+        shift
+        [[ $# -gt 0 ]] || { usage >&2; exit 2; }
+        for f in "$@"; do extract_one smart "${f}"; done
+        ;;
+    --extract-here)
+        shift
+        [[ $# -gt 0 ]] || { usage >&2; exit 2; }
+        for f in "$@"; do extract_one here "${f}"; done
+        ;;
+    --extract-to-folder)
+        shift
+        [[ $# -gt 0 ]] || { usage >&2; exit 2; }
+        for f in "$@"; do extract_one folder "${f}"; done
+        ;;
+    --compress)
+        shift
+        [[ $# -ge 2 ]] || { usage >&2; exit 2; }
+        compress_paths "$@"
+        ;;
+    --test)
+        shift
+        [[ $# -gt 0 ]] || { usage >&2; exit 2; }
+        test_archives "$@"
+        ;;
+    --checksum)
+        shift
+        [[ $# -gt 0 ]] || { usage >&2; exit 2; }
+        checksum_paths "$@"
+        ;;
+    *)
+        run_interactive_menu "$@"
+        ;;
+esac
