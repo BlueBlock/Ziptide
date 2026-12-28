@@ -41,6 +41,25 @@
       <Link>Ziptide.RustCodecs.dll</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
+    <!-- WinUI 3 compiled XBF/PRI resources at MSIX root (distinct names avoid collision with NanaZip.Modern's App.xbf) -->
+    <Content Include="..\Output\Stage\WinUI\$(Platform)\ZiptideApp.xbf"
+             Condition="Exists('..\Output\Stage\WinUI\$(Platform)\ZiptideApp.xbf')">
+      <DeploymentContent>true</DeploymentContent>
+      <Link>ZiptideApp.xbf</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="..\Output\Stage\WinUI\$(Platform)\ZiptideMainWindow.xbf"
+             Condition="Exists('..\Output\Stage\WinUI\$(Platform)\ZiptideMainWindow.xbf')">
+      <DeploymentContent>true</DeploymentContent>
+      <Link>ZiptideMainWindow.xbf</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="..\Output\Stage\WinUI\$(Platform)\Microsoft.UI.Xaml.Controls.pri"
+             Condition="Exists('..\Output\Stage\WinUI\$(Platform)\Microsoft.UI.Xaml.Controls.pri')">
+      <DeploymentContent>true</DeploymentContent>
+      <Link>Microsoft.UI.Xaml.Controls.pri</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\K7Base\K7Base.vcxproj">
@@ -89,4 +108,17 @@
     </ProjectReference>
   </ItemGroup>
   <Import Sdk="Mile.Project.Configurations" Project="Mile.Project.Wap.targets" />
+  <!-- Inject self-contained WinUI 3 App\ payload after _GenerateProjectPriFile so App\*.pri/xbf do not collide with NanaZip.Modern PRI -->
+  <Target Name="IncludeZiptideWinUiPayload"
+          AfterTargets="_GenerateProjectPriFile"
+          BeforeTargets="_GenerateAppxPackageRecipe"
+          Condition="Exists('..\Output\Stage\WinUI\$(Platform)\Ziptide.App.exe')">
+    <ItemGroup>
+      <_ZiptideWinUiFiles Include="..\Output\Stage\WinUI\$(Platform)\**\*"
+                          Exclude="..\Output\Stage\WinUI\$(Platform)\**\*.pdb" />
+      <AppxPackagePayload Include="@(_ZiptideWinUiFiles)">
+        <TargetPath>App\%(RecursiveDir)%(Filename)%(Extension)</TargetPath>
+      </AppxPackagePayload>
+    </ItemGroup>
+  </Target>
 </Project>

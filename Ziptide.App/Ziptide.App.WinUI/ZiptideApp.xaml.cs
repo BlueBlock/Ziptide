@@ -2,11 +2,11 @@ using Microsoft.UI.Xaml;
 
 namespace Ziptide.App.WinUI;
 
-public partial class App : Application
+public partial class ZiptideApp : Application
 {
     private Window? _window;
 
-    public App()
+    public ZiptideApp()
     {
         InitializeComponent();
     }
@@ -16,7 +16,7 @@ public partial class App : Application
         string[] cliArgs = Environment.GetCommandLineArgs();
         LaunchOptions launchOptions = LaunchOptions.Parse(cliArgs);
 
-        _window = new MainWindow(launchOptions);
+        _window = new ZiptideMainWindow(launchOptions);
         _window.Activate();
     }
 }
@@ -48,6 +48,10 @@ public sealed record LaunchOptions(
             else if (string.Equals(arg, "--theme", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
             {
                 forcedTheme = args[++i];
+            }
+            else if (string.Equals(arg, "-open", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
             }
             else if (!arg.StartsWith("--", StringComparison.Ordinal) && initialArchive is null)
             {

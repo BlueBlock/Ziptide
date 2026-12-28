@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Window
-  x:Class="Ziptide.App.WinUI.MainWindow"
+  x:Class="Ziptide.App.WinUI.ZiptideMainWindow"
   xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
   xmlns:models="using:Ziptide.App.WinUI.Models"
@@ -40,7 +40,7 @@
         Spacing="10"
         VerticalAlignment="Center">
         <Image
-          Source="ms-appx:///Assets/Ziptide.png"
+          x:Name="TitleBarLogoImage"
           Width="20"
           Height="20" />
         <TextBlock
@@ -308,7 +308,7 @@
 
           <!-- Hero Identity -->
           <StackPanel Orientation="Horizontal" Spacing="14" HorizontalAlignment="Center">
-            <Image Source="ms-appx:///Assets/Ziptide.png" Width="48" Height="48" />
+            <Image x:Name="WelcomeLogoImage" Width="48" Height="48" />
             <StackPanel VerticalAlignment="Center" Spacing="2">
               <TextBlock Text="Ziptide" Style="{StaticResource TitleLargeTextBlockStyle}" />
               <TextBlock

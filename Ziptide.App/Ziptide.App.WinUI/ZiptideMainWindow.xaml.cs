@@ -21,7 +21,7 @@ using Ziptide.App.WinUI.Services;
 
 namespace Ziptide.App.WinUI;
 
-public sealed partial class MainWindow : Window, IDisposable
+public sealed partial class ZiptideMainWindow : Window, IDisposable
 {
     private sealed record RecentDisplayItem(string Path, string FileName, string SizeText);
 
@@ -44,7 +44,7 @@ public sealed partial class MainWindow : Window, IDisposable
     private readonly ObservableCollection<BreadcrumbSegment> _breadcrumbs = [];
     private readonly ObservableCollection<SecurityFindingViewModel> _securityFindings = [];
 
-    public MainWindow(LaunchOptions launchOptions)
+    public ZiptideMainWindow(LaunchOptions launchOptions)
     {
         _launchOptions = launchOptions;
         _engine = new ZiptideProcessEngine();
@@ -84,6 +84,14 @@ public sealed partial class MainWindow : Window, IDisposable
         if (File.Exists(icoPath))
         {
             appWin.SetIcon(icoPath);
+        }
+
+        string pngPath = Path.Combine(AppContext.BaseDirectory, "Assets", "Ziptide.png");
+        if (File.Exists(pngPath))
+        {
+            Microsoft.UI.Xaml.Media.Imaging.BitmapImage bmp = new(new Uri(pngPath));
+            TitleBarLogoImage.Source = bmp;
+            WelcomeLogoImage.Source = bmp;
         }
 
         if (appWin.Presenter is OverlappedPresenter presenter)
