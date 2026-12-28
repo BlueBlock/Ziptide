@@ -128,8 +128,8 @@ contents:
       mode: 0644
 
 scripts:
-  postinstall: "packaging/linux/nfpm/postinstall.sh"
-  postremove: "packaging/linux/nfpm/postremove.sh"
+  postinstall: "${NFPM_REPO_ROOT}/packaging/linux/nfpm/postinstall.sh"
+  postremove: "${NFPM_REPO_ROOT}/packaging/linux/nfpm/postremove.sh"
 
 rpm:
   compression: zstd

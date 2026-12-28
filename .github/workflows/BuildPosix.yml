@@ -140,20 +140,28 @@ jobs:
 
           DEB_FILE="release-assets/ziptide_${VER}_linux_${NFPM_ARCH}.deb"
           RPM_FILE="release-assets/ziptide-${VER}-1.${TARGET_ARCH}.rpm"
-          ZIPTIDE_VERSION="${VER}" NFPM_STAGE_DIR="${STAGE}" \
-            "${NFPM_DIR}/nfpm" pkg --config packaging/linux/nfpm/nfpm.yaml --packager deb --target "${DEB_FILE}"
-          ZIPTIDE_VERSION="${VER}" NFPM_STAGE_DIR="${STAGE}" \
-            "${NFPM_DIR}/nfpm" pkg --config packaging/linux/nfpm/nfpm.yaml --packager rpm --target "${RPM_FILE}"
+          NFPM_CFG="${NFPM_DIR}/nfpm.resolved.yaml"
+          ZIPTIDE_VERSION="${VER}" NFPM_REPO_ROOT="$(pwd)" NFPM_STAGE_DIR="$(pwd)/${STAGE}" python3 -c '
+          import os, re, sys
+          tpl = open(sys.argv[1], "r", encoding="utf-8").read()
+          out = re.sub(r"\$\{([A-Z0-9_]+)\}", lambda m: os.environ[m.group(1)], tpl)
+          open(sys.argv[2], "w", encoding="utf-8").write(out)
+          ' packaging/linux/nfpm/nfpm.yaml "${NFPM_CFG}"
+
+          "${NFPM_DIR}/nfpm" pkg --config "${NFPM_CFG}" --packager deb --target "${DEB_FILE}"
+          "${NFPM_DIR}/nfpm" pkg --config "${NFPM_CFG}" --packager rpm --target "${RPM_FILE}"
           rm -rf "${NFPM_DIR}"
 
-          # Inspect generated .deb and .rpm packages
+          # Inspect generated .deb and .rpm packages (avoid pipefail SIGPIPE with grep -q)
           dpkg-deb -I "${DEB_FILE}"
-          dpkg-deb -c "${DEB_FILE}" | grep -q '/usr/bin/ziptide-tui'
-          dpkg-deb -c "${DEB_FILE}" | grep -q '/usr/bin/ziptide-menu'
-          dpkg-deb -c "${DEB_FILE}" | grep -q '/usr/share/applications/io.github.blueblock.ziptide.desktop'
+          DEB_LIST="$(dpkg-deb -c "${DEB_FILE}")"
+          grep -Fq '/usr/bin/ziptide-tui' <<< "${DEB_LIST}"
+          grep -Fq '/usr/bin/ziptide-menu' <<< "${DEB_LIST}"
+          grep -Fq '/usr/share/applications/io.github.blueblock.ziptide.desktop' <<< "${DEB_LIST}"
           rpm -qip "${RPM_FILE}"
-          rpm -qlp "${RPM_FILE}" | grep -q '/usr/bin/ziptide-tui'
-          rpm -qlp "${RPM_FILE}" | grep -q '/usr/share/kio/servicemenus/ziptide-dolphin.desktop'
+          RPM_LIST="$(rpm -qlp "${RPM_FILE}")"
+          grep -Fq '/usr/bin/ziptide-tui' <<< "${RPM_LIST}"
+          grep -Fq '/usr/share/kio/servicemenus/ziptide-dolphin.desktop' <<< "${RPM_LIST}"
 
           (
             cd release-assets

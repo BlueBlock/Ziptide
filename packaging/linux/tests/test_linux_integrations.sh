@@ -96,7 +96,7 @@ bash "${MENU}" --extract-to-folder "${WORKDIR}/out_folder/pkg.7z"
 test -f "${WORKDIR}/out_folder/pkg/my_project/readme.txt"
 bash "${MENU}" --test "${WORKDIR}/single_src/my_project.7z"
 HASH_OUT="$(bash "${MENU}" --checksum "${WORKDIR}/single_src/my_project.7z")"
-echo "${HASH_OUT}" | grep -Eq '^[0-9a-fA-F]{64}  my_project\.7z$'
+grep -Eq '^[0-9a-fA-F]{64}  my_project\.7z$' <<< "${HASH_OUT}"
 echo "  PASS --extract-to-folder, --test, --checksum"
 
 echo "=== 3. Per-User Installer & Uninstaller Round-Trip ==="

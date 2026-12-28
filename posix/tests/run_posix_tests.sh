@@ -36,23 +36,23 @@ bash "$SCRIPT_DIR/audit_zero_network.sh" "$BIN"
 echo "=== 2. Diagnostic Flags (--version, --policy-status, i) ==="
 VER_OUT="$("$BIN" --version)"
 echo "Version: $VER_OUT"
-echo "$VER_OUT" | grep -q '^Ziptide '
+grep -q '^Ziptide ' <<< "$VER_OUT"
 
 STATUS_TXT="$("$BIN" --policy-status)"
 echo "$STATUS_TXT"
-echo "$STATUS_TXT" | grep -q 'Ziptide Enterprise Policy & Runtime Mitigations'
+grep -Fq 'Ziptide Enterprise Policy & Runtime Mitigations' <<< "$STATUS_TXT"
 
 STATUS_JSON="$("$BIN" --policy-status --json)"
-echo "$STATUS_JSON" | python3 -m json.tool > /dev/null
+python3 -m json.tool <<< "$STATUS_JSON" > /dev/null
 
 INFO_OUT="$("$BIN" i)"
 for fmt in "7z" "zip" "tar" "gzip" "bzip2" "xz" "zstd" "brotli" "lz4" "lz5" "Rar" "Rar5" "Iso" "wim" "SquashFS"; do
-    if ! echo "$INFO_OUT" | grep -q "$fmt"; then
+    if ! grep -Fq -- "$fmt" <<< "$INFO_OUT"; then
         echo "FAIL: Format '$fmt' missing from 'ziptide i' output!" >&2
         exit 1
     fi
 done
-echo "$INFO_OUT" | grep -q 'Security & Policy:'
+grep -Fq 'Security & Policy:' <<< "$INFO_OUT"
 
 echo "=== 3. Codec & Format Round-Trips ==="
 mkdir -p "$WORKDIR/src/sub"
@@ -68,7 +68,8 @@ for ext in 7z zip tar; do
     mkdir -p "$OUT"
     "$BIN" a -bd -y "$ARC" "$WORKDIR/src/." > /dev/null
     "$BIN" t -bd "$ARC" > /dev/null
-    "$BIN" l -bd "$ARC" | grep -q 'payload.bin'
+    LIST_OUT="$("$BIN" l -bd "$ARC")"
+    grep -Fq 'payload.bin' <<< "$LIST_OUT"
     "$BIN" x -bd -y "-o$OUT" "$ARC" > /dev/null
     cmp -s "$WORKDIR/src/hello.txt" "$OUT/hello.txt"
     cmp -s "$WORKDIR/src/sub/payload.bin" "$OUT/sub/payload.bin"
@@ -99,7 +100,8 @@ cmp -s "$WORKDIR/src/hello.txt" "$ENC_OUT/hello.txt"
 echo "  PASS encrypted 7z (-mhe=on)"
 
 # Hash command
-"$BIN" h -bd -scrcsha256 "$WORKDIR/src/hello.txt" | grep -qi 'SHA256'
+HASH_OUT="$("$BIN" h -bd -scrcsha256 "$WORKDIR/src/hello.txt")"
+grep -qi 'SHA256' <<< "$HASH_OUT"
 echo "  PASS hash command (SHA256)"
 
 echo "=== 4. Zip-Slip & Symlink Traversal Defense ==="
@@ -314,7 +316,8 @@ PY
     printf 'blocked_codecs = ["LZMA2"]\n' | sudo tee /etc/ziptide/policy.toml > /dev/null
     sudo chown 0:0 /etc/ziptide/policy.toml
     sudo chmod 0644 /etc/ziptide/policy.toml
-    if "$BIN" i | grep -q ' LZMA2$'; then
+    INFO_BLOCKED="$("$BIN" i)"
+    if grep -q ' LZMA2$' <<< "$INFO_BLOCKED"; then
         echo "FAIL: LZMA2 codec should have been omitted under blocked_codecs=[\"LZMA2\"]!" >&2
         exit 1
     fi
