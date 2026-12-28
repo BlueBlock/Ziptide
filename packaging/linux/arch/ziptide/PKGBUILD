@@ -9,8 +9,8 @@ pkgdesc="Zero-telemetry, enterprise-hardened archive manager CLI and keyboard-fi
 arch=('x86_64' 'aarch64')
 url="https://github.com/BlueBlock/Ziptide"
 license=('MIT' 'LGPL-2.1-or-later' 'BSD-3-Clause')
-depends=('glibc' 'gcc-libs' 'openssl')
-makedepends=('cmake' 'ninja' 'cargo' 'pkgconf')
+depends=('glibc' 'gcc-libs')
+makedepends=('cmake' 'ninja' 'cargo' 'pkgconf' 'openssl')
 optdepends=(
   'walker: Omarchy/Wayland launcher support for ziptide-menu'
   'fuzzel: Wayland launcher support for ziptide-menu'

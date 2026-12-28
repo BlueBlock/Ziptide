@@ -131,12 +131,14 @@ scripts:
   postinstall: "packaging/linux/nfpm/postinstall.sh"
   postremove: "packaging/linux/nfpm/postremove.sh"
 
+rpm:
+  compression: zstd
+
 overrides:
   deb:
     depends:
       - libc6
       - libstdc++6
-      - libssl3t64 | libssl3
     suggests:
       - python3-nautilus
       - libnotify-bin
@@ -145,5 +147,3 @@ overrides:
     depends:
       - glibc
       - libstdc++
-      - openssl-libs
-    compression: zstd
