@@ -273,6 +273,29 @@ jobs:
           (cd release-assets && shasum -a 256 "${PKG}.tar.gz" > "${PKG}.tar.gz.sha256")
           ls -lh release-assets
 
+      - name: Build Native SwiftUI Ziptide.app, Quick Look Extension, .dmg & .pkg
+        run: |
+          set -euo pipefail
+          VER="$(build-universal/ziptide --version | awk '{print $2}')"
+          bash macos/scripts/build_macos_bundle.sh \
+            --engine build-universal/ziptide \
+            --tui build-universal/ziptide-tui \
+            --version "${VER}" \
+            --out-dir release-assets
+
+          # Validate Homebrew formula/cask syntax and Finder Quick Actions installer round-trip
+          ruby -c packaging/macos/homebrew/Formula/ziptide.rb
+          ruby -c packaging/macos/homebrew/Casks/ziptide-app.rb
+          bash -n packaging/macos/quick-actions/install-quick-actions.sh
+          FAKE_HOME="$(mktemp -d)"
+          HOME="${FAKE_HOME}" bash packaging/macos/quick-actions/install-quick-actions.sh
+          for wf in "${FAKE_HOME}/Library/Services/"*.workflow; do
+            plutil -lint "${wf}/Contents/Info.plist"
+            plutil -lint "${wf}/Contents/document.wflow"
+          done
+          HOME="${FAKE_HOME}" bash packaging/macos/quick-actions/install-quick-actions.sh --uninstall
+          rm -rf "${FAKE_HOME}"
+
       - name: Upload macOS Artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -387,6 +410,8 @@ jobs:
             cross-platform-assets/*.zip
             cross-platform-assets/*.deb
             cross-platform-assets/*.rpm
+            cross-platform-assets/*.dmg
+            cross-platform-assets/*.pkg
 
       - name: Upload Cross-Platform Assets to GitHub Release
         env:
@@ -400,6 +425,8 @@ jobs:
             cross-platform-assets/*.zip
             cross-platform-assets/*.deb
             cross-platform-assets/*.rpm
+            cross-platform-assets/*.dmg
+            cross-platform-assets/*.pkg
             cross-platform-assets/*.sha256
             cross-platform-assets/SHA256SUMS-cross-platform.txt
           )

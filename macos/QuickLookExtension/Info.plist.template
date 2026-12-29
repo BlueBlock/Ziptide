@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDevelopmentRegion</key>
+    <string>en</string>
+    <key>CFBundleDisplayName</key>
+    <string>Ziptide Quick Look</string>
+    <key>CFBundleExecutable</key>
+    <string>ZiptideQuickLook</string>
+    <key>CFBundleIdentifier</key>
+    <string>io.github.blueblock.ziptide.quicklook</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+    <key>CFBundleName</key>
+    <string>ZiptideQuickLook</string>
+    <key>CFBundlePackageType</key>
+    <string>XPC!</string>
+    <key>CFBundleShortVersionString</key>
+    <string>@ZIPTIDE_VERSION@</string>
+    <key>CFBundleVersion</key>
+    <string>@ZIPTIDE_VERSION@</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>13.0</string>
+    <key>NSExtension</key>
+    <dict>
+        <key>NSExtensionAttributes</key>
+        <dict>
+            <key>QLIsDataBasedPreview</key>
+            <true/>
+            <key>QLSupportedContentTypes</key>
+            <array>
+                <string>public.zip-archive</string>
+                <string>public.tar-archive</string>
+                <string>org.gnu.gnu-zip-archive</string>
+                <string>org.gnu.gnu-zip-tar-archive</string>
+                <string>public.bzip2-archive</string>
+                <string>org.tukaani.xz-archive</string>
+                <string>org.7-zip.7-zip-archive</string>
+                <string>com.rarlab.rar-archive</string>
+                <string>com.facebook.zstd-archive</string>
+                <string>io.github.blueblock.ziptide.tar-zst</string>
+                <string>io.github.blueblock.ziptide.lz4</string>
+                <string>io.github.blueblock.ziptide.brotli</string>
+                <string>public.iso-image</string>
+                <string>com.microsoft.cab-archive</string>
+                <string>io.github.blueblock.ziptide.wim</string>
+                <string>io.github.blueblock.ziptide.squashfs</string>
+                <string>org.debian.deb-archive</string>
+                <string>org.rpm.rpm-archive</string>
+            </array>
+        </dict>
+        <key>NSExtensionPointIdentifier</key>
+        <string>com.apple.quicklook.preview</string>
+        <key>NSExtensionPrincipalClass</key>
+        <string>ZiptideQuickLookProvider</string>
+    </dict>
+</dict>
+</plist>

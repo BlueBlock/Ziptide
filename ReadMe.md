@@ -83,6 +83,9 @@ See [Documents/EnterpriseDeployment.md](Documents/EnterpriseDeployment.md) for c
 - **Linux Native Packages & Desktop Integrations ([packaging/linux/README.md](packaging/linux/README.md)):**
   - **Debian / Ubuntu (`.deb`) & Fedora / RHEL (`.rpm`):** Built in CI for `x86_64` and `aarch64` via `nfpm`, bundling `ziptide`, `ziptide-tui`, `ziptide-menu`, man page, bash/zsh/fish completions, Freedesktop `.desktop`/MIME + hicolor icons, and Nautilus/Dolphin/Nemo right-click integrations.
   - **Arch Linux / Omarchy:** Source (`packaging/linux/arch/ziptide/PKGBUILD`) and prebuilt (`packaging/linux/arch/ziptide-bin/PKGBUILD`) AUR recipes, plus `ziptide-menu` (`walker`/`fuzzel`/`rofi`/`wofi`/`fzf`) and `hyprland-ziptide.conf` floating window rules.
+- **Native macOS App, Quick Look, Homebrew & MDM ([packaging/macos/README.md](packaging/macos/README.md)):**
+  - **Universal2 `Ziptide.app` (`.dmg` & silent MDM `.pkg`):** Lightweight SwiftUI desktop app (`macos/`, < 25 MiB) bundling `ziptide`, `ziptide-tui`, a data-based **Quick Look Preview Extension** (press `Space` in Finder to inspect archive contents & security posture without extracting), UTI file associations, and Finder Services / Quick Actions.
+  - **Homebrew & Enterprise MDM:** Ships [Formula/ziptide.rb](packaging/macos/homebrew/Formula/ziptide.rb), [Casks/ziptide-app.rb](packaging/macos/homebrew/Casks/ziptide-app.rb), and [io.github.blueblock.ziptide.mobileconfig](packaging/macos/io.github.blueblock.ziptide.mobileconfig) for Jamf Pro, Kandji, Mosyle, and Intune.
 
 ## System Requirements
 - **Windows:** Windows 10 version 2004 (Build 19041) or later, Windows 11, or Windows Server 2022/2025 (`x64` or `arm64`)

@@ -271,21 +271,20 @@ Provide an opt-in **"High-Security Workstation"** preset (Windows `.reg`/GPO gui
 
 ---
 
-### Phase 7 — Native macOS App, Finder & Quick Look Integration (`v1.3.0`)
+### Phase 7 — Native macOS App, Finder & Quick Look Integration (`v1.3.0` — Implemented)
 *Goal: A crisp, lightweight native macOS citizen — replacing Archive Utility and The Unarchiver with zero telemetry and full MDM governance.*
 
-- [ ] **7.1 Homebrew Tap & CLI/TUI Distribution (`packaging/macos/homebrew/`):**
-  - Homebrew formula (`ziptide`) for CLI + TUI (`arm64` + `x86_64`) and cask (`ziptide-app`) for `Ziptide.app`.
-- [ ] **7.2 Native Swift / SwiftUI `Ziptide.app` (`macos/`):**
-  - Lightweight native macOS archive manager calling the bundled `ziptide` / `libziptide-core.dylib` engine (no Electron, native Dark/Light Mode, Apple Silicon native, < 25 MB Universal2 app bundle).
-  - Drag-and-drop archive browsing, smart extraction (auto-detecting single-root folders so archives never litter Desktop/Downloads!), compression presets (`.zip`, `.7z`, `.tar.zst`, encrypted `.7z`/`.zip`), and checksum inspector.
-  - Native **UTI File Associations** in `Info.plist` for `.7z`, `.rar`, `.tar.zst`, `.tar.xz`, `.iso`, `.wim`, `.cab`, `.squashfs`, `.zip`, etc.
-- [ ] **7.3 Finder & Quick Look Extensions:**
-  - **Finder Context Menu / Quick Actions:** *Extract Here (Smart)*, *Extract to Folder*, *Compress to .zip / .7z / .tar.zst*, *Verify Checksum*.
-  - **Quick Look Preview Extension:** Press `Space` on any supported archive in Finder to inspect its directory tree, file sizes, encryption flags, and total compression ratio without extracting!
-- [ ] **7.4 macOS Enterprise MDM & Packaging:**
-  - `packaging/macos/io.github.blueblock.ziptide.mobileconfig` sample MDM configuration profile (Jamf Pro / Kandji / Intune) matching the Windows ADMX policy schema.
-  - Build `.dmg` (drag-to-Applications) and `.pkg` (silent MDM `installer -pkg ... -target /`) in CI, with optional Developer ID signing & notarization hook (cleanly supporting ad-hoc / enterprise self-signing when Apple Developer secrets are not configured).
+- [x] **7.1 Homebrew Tap & CLI/TUI Distribution (`packaging/macos/homebrew/`):**
+  - Homebrew formula ([Formula/ziptide.rb](packaging/macos/homebrew/Formula/ziptide.rb)) for CLI + TUI (`arm64` + `x86_64` + Linux) and cask ([Casks/ziptide-app.rb](packaging/macos/homebrew/Casks/ziptide-app.rb)) for `Ziptide.app`.
+- [x] **7.2 Native Swift / SwiftUI `Ziptide.app` (`macos/`):**
+  - Lightweight Universal2 SwiftUI desktop app (`ZiptideKit` + `ZiptideApp` + `ZiptideKitTests`, < 25 MiB bundle budget verified in CI) driving the bundled zero-network `ziptide` engine with native Dark/Light Mode, drag-and-drop archive browsing & compression, smart single-root extraction (including transparent two-layer `.tar.*` streaming), `.zip`/`.7z`/`.tar.zst` compression presets (with `-mhe=on` header encryption), 256 KiB bounded text/hex preview, pre-extraction security inspector, checksum inspector, and MDM policy viewer.
+  - Native **UTI File Associations** in `macos/Resources/Info.plist.template` for `.7z`, `.zip`, `.rar`, `.tar.*`, `.zst`, `.lz4`, `.br`, `.iso`, `.cab`, `.wim`, `.deb`, `.rpm`, `.squashfs`, `.cpio`.
+- [x] **7.3 Finder & Quick Look Extensions:**
+  - **Finder Context Menu / Quick Actions:** Native `NSServices` registered in `Ziptide.app` (`Info.plist`) plus zero-sudo `packaging/macos/quick-actions/install-quick-actions.sh` for *Extract Here (Smart)*, *Extract to Folder*, *Compress to .tar.zst / .7z / .zip*, and *Verify SHA-256 Checksum*.
+  - **Quick Look Preview Extension (`macos/QuickLookExtension/` -> `ZiptideQuickLook.appex`):** Universal2 data-based `QLPreviewProvider` rendering an offline, Dark/Light-aware HTML tree with file sizes, compression ratio, encryption flags, and security findings when pressing `Space` in Finder.
+- [x] **7.4 macOS Enterprise MDM & Packaging:**
+  - [packaging/macos/io.github.blueblock.ziptide.mobileconfig](packaging/macos/io.github.blueblock.ziptide.mobileconfig) sample MDM configuration profile (`io.github.blueblock.ziptide` for Jamf Pro / Kandji / Mosyle / Intune) matching the Windows ADMX policy schema.
+  - `macos/scripts/build_macos_bundle.sh` builds Universal2 `.dmg` (drag-to-Applications) and `.pkg` (silent MDM `installer -pkg ... -target /` installing `/Applications/Ziptide.app`, `/usr/local/bin/ziptide` + `ziptide-tui` symlinks, man page, and completions) in `.github/workflows/BuildPosix.yml` with optional Developer ID signing & `notarytool` notarization hooks and clean ad-hoc fallback.
 
 ---
 

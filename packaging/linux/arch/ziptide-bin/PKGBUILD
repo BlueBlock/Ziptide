@@ -24,8 +24,8 @@ optdepends=(
 )
 source_x86_64=("${url}/releases/download/v${pkgver}/ziptide-${pkgver}-linux-x86_64.tar.gz")
 source_aarch64=("${url}/releases/download/v${pkgver}/ziptide-${pkgver}-linux-aarch64.tar.gz")
-sha256sums_x86_64=('SKIP')
-sha256sums_aarch64=('SKIP')
+sha256sums_x86_64=('b9e4a19a4f071281dc034f2c69ccb7af4f8f703b60df68f0227a90a40e7eadd7')
+sha256sums_aarch64=('5228908627ef262a7c22f92e0daf30fc9f9db761a2be9ec9b9bba2ade7fa5048')
 
 package() {
   cd "ziptide-${pkgver}-linux-${CARCH}"

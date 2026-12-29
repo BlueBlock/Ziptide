@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Ziptide Enterprise MDM Configuration Profile for macOS
+  Compatible with Jamf Pro, Kandji, Mosyle, and Microsoft Intune.
+
+  Preference Domain: io.github.blueblock.ziptide
+  Matches Windows ADMX policies under HKLM\Software\Policies\BlueBlock\Ziptide
+  and Linux /etc/ziptide/policy.toml.
+
+  Verify active MDM policy on a managed Mac by running ziptide's policy status check
+  (see packaging/macos/README.md for CLI examples).
+-->
+<plist version="1.0">
+<dict>
+    <key>PayloadContent</key>
+    <array>
+        <dict>
+            <key>PayloadDescription</key>
+            <string>Enforces Ziptide archive security mitigations, quarantine xattr propagation, zip-bomb caps, and handler/codec allow/block policies.</string>
+            <key>PayloadDisplayName</key>
+            <string>Ziptide Security Policy</string>
+            <key>PayloadIdentifier</key>
+            <string>io.github.blueblock.ziptide.policy.settings</string>
+            <key>PayloadOrganization</key>
+            <string>BlueBlock</string>
+            <key>PayloadType</key>
+            <string>io.github.blueblock.ziptide</string>
+            <key>PayloadUUID</key>
+            <string>6D5E8B31-9C42-4F7A-A1D2-3E8F904B2C11</string>
+            <key>PayloadVersion</key>
+            <integer>1</integer>
+
+            <!-- Keep dynamic-code-generation and child-process mitigations active -->
+            <key>AllowDynamicCodeGeneration</key>
+            <false/>
+            <key>AllowChildProcessCreation</key>
+            <false/>
+
+            <!-- Propagate com.apple.quarantine xattr onto extracted files:
+                 0 = disabled, 1 = all files (default), 2 = unsafe files only -->
+            <key>WriteZoneIdExtract</key>
+            <integer>1</integer>
+
+            <!-- Block extracting symlinks & hardlinks (fail closed) -->
+            <key>BlockSymlinksOnExtract</key>
+            <true/>
+
+            <!-- Zip-bomb caps (0 = unlimited) -->
+            <key>MaxExtractionSizeMB</key>
+            <integer>4096</integer>
+            <key>MaxExpansionRatio</key>
+            <integer>100</integer>
+
+            <!-- Optional handler allowlist (empty = all handlers except BlockedHandlers) -->
+            <key>AllowedHandlers</key>
+            <array/>
+
+            <!-- Handler blocklist (overrides AllowedHandlers) -->
+            <key>BlockedHandlers</key>
+            <array>
+                <string>chm</string>
+                <string>nsis</string>
+            </array>
+
+            <!-- Optional codec allowlist / blocklist -->
+            <key>AllowedCodecs</key>
+            <array/>
+            <key>BlockedCodecs</key>
+            <array/>
+        </dict>
+    </array>
+    <key>PayloadDescription</key>
+    <string>Enterprise security and governance baseline for Ziptide on macOS.</string>
+    <key>PayloadDisplayName</key>
+    <string>Ziptide Enterprise Policy</string>
+    <key>PayloadIdentifier</key>
+    <string>io.github.blueblock.ziptide.policy</string>
+    <key>PayloadOrganization</key>
+    <string>BlueBlock</string>
+    <key>PayloadScope</key>
+    <string>System</string>
+    <key>PayloadType</key>
+    <string>Configuration</string>
+    <key>PayloadUUID</key>
+    <string>A4C9F102-7B18-4D63-8E55-19C4A0B7E2D8</string>
+    <key>PayloadVersion</key>
+    <integer>1</integer>
+</dict>
+</plist>

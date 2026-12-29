@@ -22,7 +22,7 @@ optdepends=(
   'xclip: Copy SHA-256 checksums to X11 clipboard'
 )
 source=("${pkgname}-${pkgver}.tar.gz::${url}/archive/refs/tags/v${pkgver}.tar.gz")
-sha256sums=('SKIP')
+sha256sums=('cf75d067814d4f785430c63ccde09650e6aeee72b28c9e73b6b4bfe30416c6f1')
 
 prepare() {
   cd "Ziptide-${pkgver}/tui"

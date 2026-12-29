@@ -12,5 +12,7 @@
 *.sh text eol=lf
 posix/** text eol=lf
 tui/** text eol=lf
+macos/** text eol=lf
 packaging/linux/** text eol=lf
+packaging/macos/** text eol=lf
 .github/workflows/BuildPosix.yml text eol=lf
