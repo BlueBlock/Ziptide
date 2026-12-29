@@ -102,7 +102,7 @@ final class ZiptideKitTests: XCTestCase {
         ]
         let singlePlan = SmartExtractPlanner.plan(archiveURL: archive, entries: singleEntries, exists: { _ in false })
         XCTAssertTrue(singlePlan.isSingleRoot)
-        XCTAssertEqual(singlePlan.destinationDirectory, parent)
+        XCTAssertEqual(singlePlan.destinationDirectory.standardizedFileURL.path, parent.standardizedFileURL.path)
         XCTAssertEqual(singlePlan.rootName, "my_app")
 
         // Multi-root archive wraps into <stem>/ and avoids collisions

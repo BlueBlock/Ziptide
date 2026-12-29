@@ -98,7 +98,7 @@ final class ZiptideAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
-        if let state {
+        if state != nil {
             handleIncoming(urls: urls)
         } else {
             pendingOpenURLs.append(contentsOf: urls)
