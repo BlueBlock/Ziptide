@@ -339,7 +339,7 @@ jobs:
           $zipPath = "release-assets/ziptide-tui-windows-$($env:TARGET_ARCH).zip"
           Compress-Archive -Path "$pkgDir/*" -DestinationPath $zipPath -Force
           $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $zipPath).Hash.ToLowerInvariant()
-          "$hash  $(Split-Path -Leaf $zipPath)" | Set-Content -Encoding ascii "$zipPath.sha256"
+          [System.IO.File]::WriteAllText("$zipPath.sha256", "$hash  $(Split-Path -Leaf $zipPath)`n", [System.Text.UTF8Encoding]::new($false))
 
       - name: Upload Windows TUI Artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -351,12 +351,12 @@ jobs:
           if-no-files-found: error
 
   attest-cross-platform:
-    name: Attest Cross-Platform Release Archives
+    name: Attest & Stage Cross-Platform Release Archives
     needs: [ build-linux, build-macos, build-windows-tui ]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: write
       id-token: write
       attestations: write
     steps:
@@ -367,7 +367,54 @@ jobs:
           path: cross-platform-assets
           merge-multiple: true
 
+      - name: Verify Cross-Platform SHA-256 Checksums
+        run: |
+          set -euo pipefail
+          cd cross-platform-assets
+          ls -la
+          for f in *.sha256; do
+            sed -i 's/\r$//' "${f}"
+            sha256sum -c "${f}"
+          done
+          cat *.sha256 | sort -k2 > SHA256SUMS-cross-platform.txt
+          sha256sum -c SHA256SUMS-cross-platform.txt
+
       - name: Attest Build Provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: 'cross-platform-assets/*.{tar.gz,zip,deb,rpm}'
+          subject-path: |
+            cross-platform-assets/*.tar.gz
+            cross-platform-assets/*.zip
+            cross-platform-assets/*.deb
+            cross-platform-assets/*.rpm
+
+      - name: Upload Cross-Platform Assets to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF#refs/tags/}"
+          shopt -s nullglob
+          XP_ASSETS=(
+            cross-platform-assets/*.tar.gz
+            cross-platform-assets/*.zip
+            cross-platform-assets/*.deb
+            cross-platform-assets/*.rpm
+            cross-platform-assets/*.sha256
+            cross-platform-assets/SHA256SUMS-cross-platform.txt
+          )
+
+          if gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" "${XP_ASSETS[@]}" \
+              --repo "${GITHUB_REPOSITORY}" \
+              --clobber
+          else
+            gh release create "${TAG}" "${XP_ASSETS[@]}" \
+              --repo "${GITHUB_REPOSITORY}" \
+              --draft \
+              --title "Ziptide ${TAG}" \
+              --notes "Cross-platform Linux, macOS, and TUI assets uploaded; awaiting Windows MSI/MSIX build before publishing." \
+            || gh release upload "${TAG}" "${XP_ASSETS[@]}" \
+              --repo "${GITHUB_REPOSITORY}" \
+              --clobber
+          fi

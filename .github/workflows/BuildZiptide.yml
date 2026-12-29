@@ -691,30 +691,31 @@ jobs:
           cat > release-notes.md <<EOF
           ## Ziptide ${TAG}
 
-          Independently maintained, zero-telemetry, build-from-source archive utility for Windows and Active Directory environments (derived from NanaZip and 7-Zip).
+          Independently maintained, zero-telemetry, build-from-source archive utility for Windows, Linux/Omarchy, and macOS (derived from NanaZip and 7-Zip). See [CHANGELOG.md](https://github.com/BlueBlock/Ziptide/blob/${TAG}/CHANGELOG.md) for the complete version history.
 
-          ### Security Architecture Highlights
-          - **Windows LPAC / AppContainer Archive Parser Sandbox:** Isolates untrusted archive parsing in a zero-capability out-of-process worker (\`Ziptide.Sandbox.Worker.exe\`) with Win32k lockdown, ACG, child-process blocking, and Job Object limits (\`SandboxMode = Auto\` default; \`Enforce\` fail-closed via GPO).
-          - **Pure-Rust Memory-Safe Codecs (\`zip\`, \`tar\`, \`gzip\`, \`zstd\`):** Parses everyday formats in pure Rust (\`Ziptide.RustCodecs.dll\`, zero C dependencies) with transparent LPAC 7-Zip fallback for encrypted/exotic archives (\`RustParsersMode = Prefer\` default; \`StrictOnly\` fail-closed via GPO).
-          - **In-Broker Structural Risk Gate:** Blocks path traversal, drive/UNC/NT device paths, DOS device names, and Unicode BiDi spoofing by default, with GPO-configurable symlink/ADS blocking, polyglot/double-extension/collision detection, and zip-bomb byte/ratio caps.
-          - **Zero Telemetry & Zero Store:** All Microsoft Store and Sponsor network paths removed; verified via static PE import and string audits on every build.
+          ### What's New & Security Architecture Highlights
+          - **Windows LPAC / AppContainer Archive Parser Sandbox & Pure-Rust Codecs:** Isolates untrusted archive parsing in a zero-capability out-of-process worker (\`Ziptide.Sandbox.Worker.exe\`) with Win32k lockdown, ACG, child-process blocking, and Job Object limits, paired with zero-C-dependency pure-Rust parsers (\`zip\`, \`tar\`, \`gzip\`, \`zstd\`) and an in-broker structural risk gate.
+          - **Modern WinUI 3 App (\`Ziptide.App.exe\`) & Seamless Auto-Reopen on Update:** Fluent 2 / Mica desktop app + \`ZiptideCtl.exe\` admin CLI with GPO-controlled 24h update checks, SHA-256 verified MSI self-updates, zero-SDK Windows 11 Sparse MSIX context-menu registration, and automatic reopen (restoring the open archive) via Win32 Restart Manager / non-elevated post-MSI relaunch only when the app was already open during an upgrade.
+          - **Cross-Platform POSIX CLI (\`ziptide\`) & Keyboard-First TUI (\`ziptide browse\` / \`ziptide-tui\`):** Monolithic zero-network Linux (\`x86_64\`, \`aarch64\`) and macOS (Universal2 \`arm64\` + \`x86_64\`) binaries with fail-closed \`/etc/ziptide/policy.toml\` / macOS MDM policies, \`PR_SET_MDWE\` + \`NO_NEW_PRIVS\` + seccomp-bpf hardening, \`user.xdg.origin.url\` / \`com.apple.quarantine\` xattr propagation, and an ~810 KiB Omarchy theme-inheriting Rust TUI for Linux, macOS, and Windows Terminal.
+          - **Linux / Omarchy Desktop Integration & Native Packages:** Ships reproducible \`.deb\` (Debian/Ubuntu) and \`.rpm\` (Fedora/RHEL) packages, portable Linux tarballs, Arch/Omarchy AUR \`PKGBUILD\`s, Freedesktop \`.desktop\`/MIME + hicolor icons, \`ziptide-menu\` (\`walker\`/\`fuzzel\`/\`rofi\`/\`wofi\`/\`fzf\` + transparent \`.tar.*\` smart extraction), \`hyprland-ziptide.conf\`, and Nautilus/Dolphin/Thunar/Nemo right-click actions.
+          - **Zero Telemetry & Zero Store:** All archive engine, sandbox, Pure-Rust codec, shell-extension, POSIX CLI, and TUI binaries make zero outbound network calls — enforced automatically via static binary audits in CI.
 
           ### Included Release Artifacts
-          - **MSI Installers (\`x64\` & \`arm64\`):** Per-machine Windows Installer packages with modern WinUI 3 \`Ziptide.App.exe\`, companion \`ZiptideCtl.exe\` admin CLI, archive file associations, cascading Explorer \`IExplorerCommand\` context menu, \`PATH\` registration, and clean uninstall — ready for offline installation, Intune Win32, or Active Directory GPO Software Installation (zero signing certificate required).
-          - **Sparse MSIX (\`x64\` & \`arm64\`):** Lightweight \`*-sparse.msix\` packages for pairing with MSI installs to unlock the Windows 11 top-level Fluent context menu (or enable with 1 click in \`Ziptide.App\` Settings / \`ZiptideCtl shell-menu install --mode sparse --self-sign\` with zero Windows SDK required).
-          - **Full MSIX Bundle:** Clean unsigned \`.msixbundle\` for full-packaged Windows 11 Intune/DISM deployment. Repack and sign with your internal AD CS code-signing certificate using \`scripts/Sign-ZiptideMsix.ps1\`.
-          - **Portable Binaries (\`_Binaries.zip\`):** Self-contained \`x64\` and \`arm64\` binaries.
-          - **Enterprise GPO & Hardening Kit (\`_GPO_PolicyDefinitions.zip\`):** ADMX/ADML policy templates (\`HKLM\Software\Policies\BlueBlock\Ziptide\`), High-Security Workstation baseline presets, \`Build-SparseMsix.ps1\`, and \`Sign-ZiptideMsix.ps1\`.
-          - **Debug Symbols (\`_DebugSymbols.zip\`):** Matching PDB symbols for \`x64\` and \`arm64\` builds.
+          - **Windows MSI Installers (\`x64\` & \`arm64\`):** Per-machine Windows Installer packages with \`Ziptide.App.exe\`, \`ZiptideCtl.exe\`, Classic \`Ziptide.exe\`, \`ZiptideC.exe\`, \`ZiptideG.exe\`, archive file associations, cascading Explorer context menu, and \`PATH\` registration — ready for offline install, WinGet, Intune Win32, or Active Directory GPO.
+          - **Windows Sparse MSIX (\`x64\` & \`arm64\`) & Full MSIX Bundle:** Pre-built unsigned \`*-sparse.msix\` packages (or enable with 1 click in \`Ziptide.App\` Settings / \`ZiptideCtl shell-menu install --mode sparse --self-sign\` with zero Windows SDK) plus Full \`.msixbundle\` for AD CS / Intune deployment.
+          - **Linux Native Packages & Tarballs (\`x86_64\` & \`aarch64\`):** \`.deb\`, \`.rpm\`, and portable \`.tar.gz\` archives bundling \`ziptide\`, \`ziptide-tui\`, \`ziptide-menu\`, man page, shell completions, and desktop/file-manager integrations.
+          - **macOS Universal2 (\`arm64\` + \`x86_64\`) & Windows TUI (\`x64\` & \`arm64\`):** Portable \`.tar.gz\` (macOS CLI + TUI) and \`.zip\` (standalone Windows \`ziptide-tui.exe\`).
+          - **Enterprise GPO & Hardening Kit (\`_GPO_PolicyDefinitions.zip\`), Portable Windows Binaries (\`_Binaries.zip\`), and Debug Symbols (\`_DebugSymbols.zip\`).**
 
           ### Supply-Chain Verification
-          - All released binaries pass static PE import/string zero-network & zero-Store audits, Windows Defender archive scanning, automated Pester codec verification, and live MSI install/GPO/uninstall E2E tests.
-          - SLSA build provenance attestations are published for every \`.msi\`, \`.msixbundle\`, and \`.zip\` asset. Verify any downloaded file with:
+          - All released binaries pass static zero-network & zero-Store audits, Windows Defender archive scanning, automated Pester/CTest/Cargo/Linux integration suites, and live Windows MSI install/GPO/uninstall E2E tests.
+          - SLSA build provenance attestations are published for every \`.msi\`, \`.msixbundle\`, \`.msix\`, \`.zip\`, \`.tar.gz\`, \`.deb\`, and \`.rpm\` asset. Verify any downloaded file with:
             \`\`\`bash
             gh attestation verify <downloaded-file> --owner BlueBlock
             \`\`\`
 
-          ### SHA-256 Checksums
+          ### Windows SHA-256 Checksums (\`SHA256SUMS.txt\`)
+          *(Cross-platform Linux, macOS, and TUI checksums are published alongside this release in \`SHA256SUMS-cross-platform.txt\` and per-file \`.sha256\` files.)*
           \`\`\`text
           ${SUMS}
           \`\`\`
@@ -729,7 +730,20 @@ jobs:
             release-assets/SHA256SUMS.txt
           )
 
-          gh release create "${TAG}" "${ASSETS[@]}" \
-            --repo "${GITHUB_REPOSITORY}" \
-            --title "Ziptide ${TAG}" \
-            --notes-file release-notes.md
+          if gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" "${ASSETS[@]}" \
+              --repo "${GITHUB_REPOSITORY}" \
+              --clobber
+            gh release edit "${TAG}" \
+              --repo "${GITHUB_REPOSITORY}" \
+              --draft=false \
+              --latest \
+              --title "Ziptide ${TAG}" \
+              --notes-file release-notes.md
+          else
+            gh release create "${TAG}" "${ASSETS[@]}" \
+              --repo "${GITHUB_REPOSITORY}" \
+              --latest \
+              --title "Ziptide ${TAG}" \
+              --notes-file release-notes.md
+          fi

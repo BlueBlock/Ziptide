@@ -2,6 +2,26 @@
 
 All notable changes to **Ziptide** are documented in this file.
 
+## [1.2.0] - 2026-12-29
+
+### Automatic App Reopen After Windows MSI Updates (`Ziptide.App`)
+- **External Updates (`winget upgrade`, `ZiptideCtl update --install`, manual `.msi`):** Registers `Ziptide.App` with Win32 `RegisterApplicationRestart` (`RESTART_NO_CRASH | RESTART_NO_HANG`) on launch, archive open, and archive close so Windows Restart Manager automatically reopens `Ziptide.App` (and restores the open archive via `-open`) **only if it was already open** during the update. Silent/unattended GPO installs when closed never open the UI.
+- **In-App Self-Update Relaunch:** Clicking *Check for Updates → Install Update* spawns an injection-proof, env-var-only non-elevated (Medium-IL) helper that waits for `Ziptide.App` to close, runs `msiexec` with properly quoted arguments, and reopens `Ziptide.App` (restoring the open archive if present) only on exit code `0` or `3010`.
+
+### Cross-Platform POSIX Core Engine (`ziptide` CLI — Linux & macOS)
+- **Monolithic Zero-Network POSIX Engine (`posix/`):** Builds native `ziptide` binaries for Linux (`x86_64`, `aarch64`) and macOS (Universal2 `arm64` + `x86_64`) directly from `NanaZip.Core`, `NanaZip.ZS.Codecs`, and `NanaZip.Universal` Console — supporting 70+ archive formats (`7z`, `zip`, `tar`, `zstd`, `lz4`, `brotli`, `xz`, `rar`/`rar5`, `iso`, `wim`, `squashfs`, `cab`, `deb`, `rpm`) with zero network imports (enforced by static `audit_zero_network.sh` checks in CI).
+- **Enterprise Governance & Runtime Hardening:** Enforces fail-closed root-owned `/etc/ziptide/policy.toml` (`O_NOFOLLOW` + `fstat` ownership/mode verification) on Linux and MDM Managed Preferences (`io.github.blueblock.ziptide`) on macOS, enables Linux `PR_SET_MDWE` + `NO_NEW_PRIVS` + seccomp-bpf child-process blocking, enforces zip-bomb/symlink gates, and propagates `user.xdg.origin.url` / `com.apple.quarantine` xattrs onto extracted files.
+- **Completions & Man Page:** Ships `bash`, `zsh`, and `fish` completions plus `ziptide(1)`.
+
+### Cross-Platform Keyboard-First TUI (`ziptide browse` / `ziptide-tui`)
+- **Pure-Rust Zero-Network Terminal UI (`tui/`):** ~810 KiB binary for Linux (`x86_64`, `aarch64`), macOS (Universal2), and Windows Terminal (`x64`, `arm64`), launched seamlessly via `ziptide browse [archive|--diff a b]` or `ziptide` with no arguments on an interactive TTY.
+- **Omarchy Theme Harmony & Safe Inspection:** Inherits terminal ANSI 16-color palettes (`Color::Reset` backgrounds), provides Vim navigation (`j`/`k`/`h`/`l`), live `/` fuzzy search, ANSI-sanitized 256 KiB memory-capped previews and hex dumps, smart single-root extraction, archive diffing, multi-algorithm checksums, and a pre-extraction security inspector while delegating every operation to the local `ziptide`/`ZiptideC.exe` engine so enterprise policies always remain enforced.
+
+### Linux / Omarchy Desktop Integration & Native Packaging (`.deb`, `.rpm`, AUR)
+- **Freedesktop `.desktop`, MIME & Icons:** Ships `io.github.blueblock.ziptide.desktop` (`Exec=ziptide browse %f`, `StartupWMClass=ziptide-tui`) with full archive `MimeType=` registrations and `48x48`, `128x128`, and `256x256` hicolor PNG icons.
+- **Omarchy / Hyprland & File Manager Actions:** Adds unified zero-network `ziptide-menu` (`walker --dmenu`, `fuzzel`, `rofi`, `wofi`, `fzf` + transparent two-layer `.tar.zst`/`.tar.gz`/`.tar.xz`/`.tar.bz2` smart extraction/compression), `hyprland-ziptide.conf` floating window rules, Nautilus (`python-nautilus`), Dolphin KIO ServiceMenu, Thunar `uca.xml`, Nemo `.nemo_action` definitions, and a zero-sudo `install-user-integrations.sh` helper.
+- **Native Distro Packages:** Adds Arch/Omarchy AUR `PKGBUILD`s (`ziptide` and `ziptide-bin`) and CI-built reproducible Debian/Ubuntu `.deb` and Fedora/RHEL `.rpm` packages (`x86_64` & `aarch64`) with SHA-256 checksums and SLSA build provenance attestations.
+
 ## [1.1.0] - 2026-12-28
 
 ### Modern WinUI 3 Desktop UI (.NET 11)
