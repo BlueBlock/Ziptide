@@ -270,7 +270,7 @@ public enum ArchiveFolderBrowser {
             }
         }
 
-        let folderItems = folders.map { name, info in
+        let mappedFolders: [FolderDisplayItem] = folders.map { name, info in
             let full = cleanFolder.isEmpty ? name : "\(cleanFolder)/\(name)"
             return FolderDisplayItem(
                 name: name,
@@ -282,7 +282,8 @@ public enum ArchiveFolderBrowser {
                 encrypted: info.encrypted,
                 entry: info.entry
             )
-        }.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        }
+        let folderItems = mappedFolders.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
 
         let sortedFiles = files.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
         return folderItems + sortedFiles
