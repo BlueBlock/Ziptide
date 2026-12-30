@@ -3,7 +3,7 @@
 # Run `updpkgsums` against a published GitHub release tag before uploading to AUR.
 
 pkgname=ziptide-bin
-pkgver=1.2.0
+pkgver=1.3.0
 pkgrel=1
 pkgdesc="Zero-telemetry, enterprise-hardened archive manager CLI and keyboard-first TUI (prebuilt binary)"
 arch=('x86_64' 'aarch64')
@@ -24,8 +24,8 @@ optdepends=(
 )
 source_x86_64=("${url}/releases/download/v${pkgver}/ziptide-${pkgver}-linux-x86_64.tar.gz")
 source_aarch64=("${url}/releases/download/v${pkgver}/ziptide-${pkgver}-linux-aarch64.tar.gz")
-sha256sums_x86_64=('b9e4a19a4f071281dc034f2c69ccb7af4f8f703b60df68f0227a90a40e7eadd7')
-sha256sums_aarch64=('5228908627ef262a7c22f92e0daf30fc9f9db761a2be9ec9b9bba2ade7fa5048')
+sha256sums_x86_64=('2bebaa938469deb776ebc5cca2e7909581957e8a91c05224c10b1bd010e45615')
+sha256sums_aarch64=('4c1b4a40e22ef82825a687dfc2bd909a23cc39deab0d98e8bf82dd5587627b2c')
 
 package() {
   cd "ziptide-${pkgver}-linux-${CARCH}"

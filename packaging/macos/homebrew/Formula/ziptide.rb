@@ -1,22 +1,22 @@
 class Ziptide < Formula
   desc "Zero-telemetry, enterprise-hardened archive manager CLI and keyboard-first TUI"
   homepage "https://github.com/BlueBlock/Ziptide"
-  version "1.2.0"
+  version "1.3.0"
   license all_of: ["MIT", "LGPL-2.1-or-later", "BSD-3-Clause"]
 
   on_macos do
     url "https://github.com/BlueBlock/Ziptide/releases/download/v#{version}/ziptide-#{version}-macos-universal2.tar.gz"
-    sha256 "ad86412b5b7477f7b66e1e34912d8d2d38388f8b46ca66e8dd4be0083390b35c"
+    sha256 "76583cb585ed74285aec1882da256d7de152f9032da35b453e78d3e86a9cff47"
   end
 
   on_linux do
     on_intel do
       url "https://github.com/BlueBlock/Ziptide/releases/download/v#{version}/ziptide-#{version}-linux-x86_64.tar.gz"
-      sha256 "b9e4a19a4f071281dc034f2c69ccb7af4f8f703b60df68f0227a90a40e7eadd7"
+      sha256 "2bebaa938469deb776ebc5cca2e7909581957e8a91c05224c10b1bd010e45615"
     end
     on_arm do
       url "https://github.com/BlueBlock/Ziptide/releases/download/v#{version}/ziptide-#{version}-linux-aarch64.tar.gz"
-      sha256 "5228908627ef262a7c22f92e0daf30fc9f9db761a2be9ec9b9bba2ade7fa5048"
+      sha256 "4c1b4a40e22ef82825a687dfc2bd909a23cc39deab0d98e8bf82dd5587627b2c"
     end
   end
 

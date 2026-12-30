@@ -1,6 +1,6 @@
 cask "ziptide-app" do
   version "1.3.0"
-  sha256 :no_check # Update to the release SHA-256 from Ziptide-<ver>-macos-universal2.dmg.sha256 on tag
+  sha256 "1380856b576b04269a1c57d9c16a2b9b2b09e21407a944450ddf60b746fd3bdb"
 
   url "https://github.com/BlueBlock/Ziptide/releases/download/v#{version}/Ziptide-#{version}-macos-universal2.dmg"
   name "Ziptide"

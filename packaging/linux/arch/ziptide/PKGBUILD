@@ -3,7 +3,7 @@
 # Run `updpkgsums` against a published GitHub release tag before uploading to AUR.
 
 pkgname=ziptide
-pkgver=1.2.0
+pkgver=1.3.0
 pkgrel=1
 pkgdesc="Zero-telemetry, enterprise-hardened archive manager CLI and keyboard-first TUI"
 arch=('x86_64' 'aarch64')
@@ -22,7 +22,7 @@ optdepends=(
   'xclip: Copy SHA-256 checksums to X11 clipboard'
 )
 source=("${pkgname}-${pkgver}.tar.gz::${url}/archive/refs/tags/v${pkgver}.tar.gz")
-sha256sums=('cf75d067814d4f785430c63ccde09650e6aeee72b28c9e73b6b4bfe30416c6f1')
+sha256sums=('c631b2b64589456376155724f49657cc41b9f43bc156b3613062b154a51c6c8f')
 
 prepare() {
   cd "Ziptide-${pkgver}/tui"
