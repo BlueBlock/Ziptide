@@ -70,7 +70,7 @@ impl ZiptideEngine {
         }
 
         #[cfg(windows)]
-        let candidates = ["ZiptideC.exe", "ziptide.exe"];
+        let candidates = ["ZiptideC.exe"];
         #[cfg(not(windows))]
         let candidates = ["ziptide"];
 

@@ -237,7 +237,7 @@ fn diff_archives_classifies_added_removed_modified_and_unchanged() {
 #[test]
 fn headless_ratatui_renders_all_screens_and_modals_without_panic() {
     let engine = ZiptideEngine {
-        executable: PathBuf::from("ziptide"),
+        executable: PathBuf::from("__ziptide_nonexistent_test_engine__"),
     };
     let mut app = App::new(engine);
     app.archive = Some(ArchiveModel::from_parsed(
