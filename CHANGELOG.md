@@ -2,6 +2,17 @@
 
 All notable changes to **Ziptide** are documented in this file.
 
+## [1.3.0] - 2026-12-30
+
+### Native macOS SwiftUI App (`Ziptide.app`), Quick Look & Finder Actions
+- **Universal2 SwiftUI Desktop App (`macos/`, `arm64` + `x86_64`, ~17 MiB):** Lightweight zero-telemetry macOS archive manager (zero Electron/WebView bloat, native Dark/Light Mode) bundling the zero-network Universal2 `ziptide` engine and `ziptide-tui` via argv-only `Process` pipelines. Supports drag-and-drop archive browsing & compression, smart single-root extraction (including transparent two-layer `.tar.zst`/`.tar.gz`/`.tar.xz`/`.tar.bz2` streaming), `.tar.zst`/`.7z`/`.zip` creation with optional `-mhe=on` header encryption, 256 KiB ANSI-sanitized in-memory text/hex preview, pre-extraction security inspector, checksum inspector, and live Enterprise MDM policy viewer.
+- **Native UTI File Associations & Finder Right-Click Actions:** Registers UTIs for `.7z`, `.zip`, `.rar`, `.tar.*`, `.zst`, `.lz4`, `.br`, `.iso`, `.cab`, `.wim`, `.deb`, `.rpm`, `.squashfs`, and `.cpio` alongside native `NSServices` (*Extract Here (Smart)*, *Extract to Folder*, *Compress to .tar.zst / .7z / .zip*, *Verify Checksum*), plus a zero-sudo Finder Quick Actions installer (`packaging/macos/quick-actions/install-quick-actions.sh`).
+- **Quick Look Preview Extension (`ZiptideQuickLook.appex`):** Universal2 sandboxed zero-network data-based `QLPreviewProvider` rendering an offline, Dark/Light-aware HTML archive tree, sizes, compression ratio, encryption flags, and security findings when pressing `Space` in Finder without extracting to disk.
+- **Enterprise MDM, Homebrew & Universal2 `.dmg` / `.pkg` Releases:** Ships an Apple Configuration Profile (`packaging/macos/io.github.blueblock.ziptide.mobileconfig`, domain `io.github.blueblock.ziptide` for Jamf Pro, Kandji, Mosyle, and Microsoft Intune), Homebrew Formula (`Formula/ziptide.rb`) & Cask (`Casks/ziptide-app.rb`), drag-to-Applications `.dmg`, and silent MDM `.pkg` (`sudo installer -pkg ... -target /`) with SHA-256 checksums and SLSA build provenance attestations.
+
+### Arch Linux / Omarchy AUR Packaging
+- Populated verified `v1.2.0` release SHA-256 checksums in `packaging/linux/arch/ziptide/PKGBUILD` and `ziptide-bin/PKGBUILD`.
+
 ## [1.2.0] - 2026-12-29
 
 ### Automatic App Reopen After Windows MSI Updates (`Ziptide.App`)

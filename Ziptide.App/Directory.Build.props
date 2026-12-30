@@ -14,7 +14,7 @@
     <Company>BlueBlock</Company>
     <Product>Ziptide</Product>
     <Copyright>Copyright (c) BlueBlock. Based on NanaZip and 7-Zip.</Copyright>
-    <Version>1.2.0</Version>
+    <Version>1.3.0</Version>
     <Authors>BlueBlock</Authors>
   </PropertyGroup>
 </Project>
